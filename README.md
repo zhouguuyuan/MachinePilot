@@ -15,6 +15,14 @@ MachinePilot brings cleanup, Git repositories, backups, host health, services, f
 
 *The Chinese-language console is shown in an isolated demo environment, with no private production resources. See the [mobile layout](docs/assets/console-mobile.png).*
 
+## Start with one useful task
+
+| What you need | Where to begin |
+| --- | --- |
+| Inspect host health and learn the plan/result workflow | The read-only quick start below; no model credentials needed |
+| Understand recovery before cleaning or organizing files | [Plugin permissions and recovery boundaries](docs/platform.md#八插件的权限与恢复边界) |
+| Bring established maintenance policies into the console | [Existing engines and migration](docs/legacy.md), preserving their authorization and scheduling owner |
+
 ## Why MachinePilot?
 
 - **Preview before action.** Plans become invalid when relevant configuration, permissions, or file identities change.
