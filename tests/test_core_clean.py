@@ -25,7 +25,7 @@ def resource(root):
 def old_file(root, name="old.txt"):
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("保留原文")
+    path.write_text("Original content")
     os.utime(path, (time.time() - 3 * 86400,) * 2)
     return path
 
@@ -53,12 +53,12 @@ def test_preview_quarantine_restore(tmp_path):
     root.mkdir()
     original = old_file(root)
     fresh = root / "fresh.txt"
-    fresh.write_text("新文件")
+    fresh.write_text("New file")
     res = resource(root)
     preview = clean.plan(res)
     assert preview["status"] == "ready"
     assert [x["relative_path"] for x in preview["candidates"]] == ["old.txt"]
-    assert original.read_text() == "保留原文"
+    assert original.read_text() == "Original content"
     with Store(tmp_path / "state") as store:
         run_id = store.start_run("temp", "apply")
         result = clean.apply(res, store, run_id)
@@ -66,7 +66,7 @@ def test_preview_quarantine_restore(tmp_path):
         assert not original.exists() and fresh.exists()
         assert clean.plan(res)["candidates"] == []
         assert clean.restore(store, run_id)["restored"] == 1
-        assert original.read_text() == "保留原文"
+        assert original.read_text() == "Original content"
         assert clean.restore(store, run_id)["restored"] == 0
 
 
@@ -77,11 +77,11 @@ def test_restore_never_overwrites(tmp_path):
     with Store(tmp_path / "state") as store:
         run_id = store.start_run("temp", "apply")
         clean.apply(resource(root), store, run_id)
-        original.write_text("新内容")
+        original.write_text("New content")
         result = clean.restore(store, run_id)
         assert result["status"] == "partial"
-        assert original.read_text() == "新内容"
-        assert Path(store.trash_list(run_id)[0]["destination"]).read_text() == "保留原文"
+        assert original.read_text() == "New content"
+        assert Path(store.trash_list(run_id)[0]["destination"]).read_text() == "Original content"
 
 
 def test_symlink_secrets_hardlink_and_project_root(tmp_path):
@@ -106,12 +106,12 @@ def test_changed_candidate_preserved(tmp_path):
     original = old_file(root)
     res = resource(root)
     preview = clean.plan(res)
-    original.write_text("已经改变")
+    original.write_text("Already changed")
     with Store(tmp_path / "state") as store:
         run_id = store.start_run("temp", "apply")
         result = clean.apply(res, store, run_id, preview)
         assert result["status"] == "partial"
-        assert original.read_text() == "已经改变"
+        assert original.read_text() == "Already changed"
 
 
 def test_incomplete_scan_does_not_apply(tmp_path):
@@ -138,7 +138,7 @@ def test_unauthorized_and_cross_device_blocked(tmp_path, monkeypatch):
             clean.apply(res, store, store.start_run("temp", "apply"))
         res["authorization"]["trash"] = True
         def exdev(*args):
-            raise OSError(18, "跨文件系统")
+            raise OSError(18, "Cross-filesystem")
         monkeypatch.setattr(clean, "_rename_no_replace", exdev)
         assert clean.apply(res, store, store.start_run("temp", "apply"))["status"] == "partial"
         assert original.exists()
@@ -153,7 +153,7 @@ def test_interrupted_move_can_be_reconciled(tmp_path, monkeypatch):
         update = store.trash_update
         def interrupted(item, state, error=None):
             if state == "quarantined":
-                raise RuntimeError("模拟落库前中断")
+                raise RuntimeError("Synthetic interruption before persistence")
             update(item, state, error)
         monkeypatch.setattr(store, "trash_update", interrupted)
         assert clean.apply(resource(root), store, run_id)["status"] == "partial"
@@ -178,13 +178,13 @@ def test_bounded_process_timeout_and_output(tmp_path):
     pid_file = tmp_path / "child.pid"
     script = ("import subprocess,sys,time; p=subprocess.Popen([sys.executable,'-c','import time; time.sleep(60)']);"
               f"open({str(pid_file)!r},'w').write(str(p.pid));time.sleep(60)")
-    with pytest.raises(ProcessError, match="超时"):
+    with pytest.raises(ProcessError, match="timed out"):
         run_process([sys.executable, "-I", "-c", script], timeout=0.3)
     child = int(pid_file.read_text())
     proc = Path(f"/proc/{child}/stat")
     if proc.exists():
         assert proc.read_text().split()[2] == "Z"
-    with pytest.raises(ProcessError, match="超过"):
+    with pytest.raises(ProcessError, match="exceeds"):
         run_process([sys.executable, "-I", "-c", "print('x'*50000)"], max_output_bytes=1024)
 
 
@@ -205,7 +205,7 @@ def test_cli_complete_clean_flow(tmp_path):
     run_id = json.loads(result.stdout)["run_id"]
     assert not original.exists()
     assert cli(home, "restore", run_id).returncode == 0
-    assert original.read_text() == "保留原文"
+    assert original.read_text() == "Original content"
     assert len(json.loads(cli(home, "history").stdout)["runs"]) == 2
 
 

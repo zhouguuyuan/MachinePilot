@@ -46,10 +46,10 @@ def count_run(state, vendor, day=None):
             before = 0
         except (OSError, IndexError, ValueError):
             if local.enabled():
-                raise RuntimeError("本机调用计数不可读，停止新增调用")
+                raise RuntimeError("Local invocation count is unreadable; stop new invocations")
             before = 0
         if local.enabled() and (before >= 24 or local.cost(state)["known_usd"] >= 10):
-            raise RuntimeError("本机每日调用／已知估算费用上限已达到")
+            raise RuntimeError("Local daily invocation or known estimated-cost limit reached")
         statefile.replace(path, f"{before + 1}\n")
 
 

@@ -1,4 +1,4 @@
-"""MicroAgent 的六个只读工具；逐调用授权、openat、防链接与累计字节预算。"""
+"""Six MicroAgent read-only tools with per-call authorization, openat, symlink protection, and cumulative byte budgets."""
 import fnmatch
 import json
 import os
@@ -20,7 +20,7 @@ SCHEMAS = {
     'get_resource_state': {'type': 'object', 'properties': {}, 'additionalProperties': False},
     'get_policy': {'type': 'object', 'properties': {}, 'additionalProperties': False},
 }
-DESCRIPTIONS = {'list_directory': '列举明确授权目录的有界元数据，不读取正文', 'stat_file': '读取明确授权普通对象的元数据', 'read_file': '在独立正文许可内读取有界 UTF-8 文本，不能读凭据', 'search_files': '在授权目录中按文件名搜索，不搜索正文', 'get_resource_state': '读取本资源宿主提供的状态', 'get_policy': '读取本资源的声明策略'}
+DESCRIPTIONS = {'list_directory': 'List bounded metadata in explicitly authorized directories without reading file contents', 'stat_file': 'Read metadata for explicitly authorized ordinary objects', 'read_file': 'Read bounded UTF-8 text with separate content permission; never read credentials', 'search_files': 'Search filenames within authorized directories, never file contents', 'get_resource_state': 'Read host-provided state for this resource', 'get_policy': 'Read the declared policy for this resource'}
 
 
 class Tools:
@@ -29,12 +29,12 @@ class Tools:
         self.used_bytes = 0
         unknown = set(request.allowed_tools) - SCHEMAS.keys()
         if unknown:
-            raise ConfigError('请求了不支持的工具：' + ','.join(sorted(unknown)))
+            raise ConfigError('Unsupported tools requested: ' + ','.join(sorted(unknown)))
         self.roots = []
         for root in request.read_paths:
             path = Path(root)
             if not path.is_absolute() or path.resolve() != path or str(path) == '/':
-                raise ConfigError('工具授权路径必须是无链接的非根绝对路径')
+                raise ConfigError('Tool authorization paths must be absolute, symlink-free, and not filesystem roots')
             self.roots.append(path)
 
     def declarations(self):
@@ -43,16 +43,16 @@ class Tools:
     def path(self, value):
         path = Path(value)
         if not path.is_absolute() or '..' in path.parts or path.resolve() != path:
-            raise ConfigError('工具路径含链接或上跳')
+            raise ConfigError('Tool path contains a symlink or parent traversal')
         if not any(path == root or path.is_relative_to(root) for root in self.roots):
-            raise ConfigError('工具路径超出本资源读取授权')
+            raise ConfigError('Tool path exceeds this resource read authorization')
         if protected(path):
-            raise ConfigError('工具不能读取凭据、数据库或受保护目录')
+            raise ConfigError('Tools must not read credentials, databases, or protected directories')
         return path
 
     def call(self, name, arguments):
         if name not in self.request.allowed_tools:
-            raise ConfigError('Runtime 请求了未授权工具：' + name)
+            raise ConfigError('Runtime requested an unauthorized tool: ' + name)
         Draft202012Validator(SCHEMAS[name]).validate(arguments)
         if name in {'get_resource_state', 'get_policy'}:
             value = self.request.context.get('_resource_state' if name == 'get_resource_state' else '_policy', {})
@@ -62,23 +62,23 @@ class Tools:
                 with directory(path.parent) as parent:
                     info = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
                 if stat.S_ISLNK(info.st_mode):
-                    raise ConfigError('不能读取链接对象')
+                    raise ConfigError('Symlink objects cannot be read')
                 value = {'path': str(path), 'size': info.st_size, 'mtime_ns': info.st_mtime_ns, 'directory': stat.S_ISDIR(info.st_mode)}
             elif name == 'read_file':
                 if not self.request.allow_content:
-                    raise ConfigError('没有文件正文读取许可')
+                    raise ConfigError('No permission to read file contents')
                 with directory(path.parent) as parent:
                     fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
                     try:
                         info = os.fstat(fd)
                         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-                            raise ConfigError('正文读取只接受单链接普通文件')
+                            raise ConfigError('Content reads accept only single-link regular files')
                         limit = min(arguments.get('max_bytes', 16384), self.request.max_input_bytes - self.used_bytes)
                         if limit < 1:
-                            raise ConfigError('工具累计读取预算耗尽')
+                            raise ConfigError('Cumulative tool-read budget exhausted')
                         raw = os.read(fd, limit + 1)
                         if b'\0' in raw:
-                            raise ConfigError('不能把二进制文件作为文本发送')
+                            raise ConfigError('Binary files must not be sent as text')
                         value = {'path': str(path), 'text': raw[:limit].decode('utf-8', errors='strict'), 'truncated': len(raw) > limit}
                     finally:
                         os.close(fd)
@@ -110,5 +110,5 @@ class Tools:
         size = len(json.dumps(value, ensure_ascii=False, allow_nan=False).encode())
         self.used_bytes += size
         if self.used_bytes > self.request.max_input_bytes:
-            raise ConfigError('工具累计输入预算耗尽')
+            raise ConfigError('Cumulative tool-input budget exhausted')
         return value

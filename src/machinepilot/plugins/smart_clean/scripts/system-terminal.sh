@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# 密码只由真实终端的 sudo 提示读取；不重跑已完成的首次回收。
+# Only sudo in a real terminal reads passwords; never repeat completed initial reclamation.
 set -euo pipefail
 umask 077
 MODE="${1:-system-install}"
 case "$MODE" in
   system-install) RESULT_BASE=system-terminal;;
   system-finish) RESULT_BASE=system-finish-terminal;;
-  *) printf '只允许 system-install 或 system-finish。\n' >&2; exit 64;;
+  *) printf 'Only system-install or system-finish is allowed.\n' >&2; exit 64;;
 esac
 STATE="${TC_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/machinepilot/clean}"
 MACH="$HOME/.local/bin/mach"
-[[ -x "$MACH" ]] || { printf '请先安装 mach 统一入口。\n' >&2; exit 1; }
+[[ -x "$MACH" ]] || { printf 'Install the unified mach entry point first.\n' >&2; exit 1; }
 mkdir -p "$STATE"
 finish() {
   rc=$?
@@ -24,15 +24,15 @@ with os.fdopen(fd,'w') as stream:
     stream.flush();os.fsync(stream.fileno())
 os.replace(name,path)
 PY
-  printf '\n本次退出码：%s，结果在 %s\n' "$rc" "$STATE/$RESULT_BASE-result.json"
+  printf '\nExit code: %s; result saved to %s\n' "$rc" "$STATE/$RESULT_BASE-result.json"
   exit "$rc"
 }
 trap finish EXIT
-printf 'MachinePilot 系统维护：仅在当前真实终端输入 sudo 密码。\n'
+printf 'MachinePilot system maintenance: enter sudo passwords only in this real terminal.\n'
 if [[ "$MODE" == system-finish ]]; then
-  printf '仅修复状态读取权限并只读盘点，不重复首次回收。\n'
+  printf 'Repair status-read permissions and inventory read-only, without repeating initial reclamation.\n'
 else
-  printf '首次安装将配置原生日志限额并执行已登记的一次性回收；已有安装不得重复执行。\n'
+  printf 'Initial installation configures native log limits and runs registered one-time reclamation; existing installations must not repeat it.\n'
 fi
 /usr/bin/sudo -v
 ARGS=()

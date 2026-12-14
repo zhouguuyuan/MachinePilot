@@ -26,19 +26,19 @@ def test_zero_plugins_and_strict_permissions(tmp_path):
     assert catalog.activate('smart-health')['enabled']
     assert catalog.directory('smart-health').name=='smart_health'
     catalog.uninstall('smart-health')
-    with pytest.raises(ConfigError,match='未启用'):catalog.directory('smart-health')
+    with pytest.raises(ConfigError,match='disabled'):catalog.directory('smart-health')
 
 
 def test_yaml_single_source_and_revision(tmp_path):
     layout=Layout.resolve(tmp_path/'control');registry=Registry(layout)
-    resource={'id':'downloads','name':'整理','plugin':'smart-organizer','path':str(tmp_path)}
+    resource={'id':'downloads','name':'Organize','plugin':'smart-organizer','path':str(tmp_path)}
     saved=registry.save(resource,create=True)
     assert registry.get('downloads')==saved
-    saved.name='修改后的名称'
+    saved.name='Updated name'
     assert registry.save(saved.model_dump(),expected_revision=1).revision==2
-    with pytest.raises(ConfigError,match='变化'):registry.save(saved.model_dump(),expected_revision=1)
+    with pytest.raises(ConfigError,match='changed'):registry.save(saved.model_dump(),expected_revision=1)
     path=tmp_path/'duplicate.yaml';path.write_text('enabled: false\nenabled: true\n')
-    with pytest.raises(ConfigError,match='重复'):read_yaml(path)
+    with pytest.raises(ConfigError,match='YAML keys must be unique strings'):read_yaml(path)
 
 
 def test_overlap_write_locks_and_read_concurrency(tmp_path):
@@ -116,6 +116,6 @@ def test_extension_install_upgrade_rollback_and_uninstall(tmp_path):
 
 def test_extension_requires_grant_and_rejects_symlinks(tmp_path):
     catalog=Catalog(Layout.resolve(tmp_path/'control'));source=extension(tmp_path/'source',permissions=['write'])
-    with pytest.raises(ConfigError,match='未明确授权'):catalog.install(source)
+    with pytest.raises(ConfigError,match='permissions not explicitly granted'):catalog.install(source)
     (source/'escape').symlink_to(tmp_path)
-    with pytest.raises(ConfigError,match='符号链接'):catalog.install(source,grant=['write'])
+    with pytest.raises(ConfigError,match='symlinks'):catalog.install(source,grant=['write'])

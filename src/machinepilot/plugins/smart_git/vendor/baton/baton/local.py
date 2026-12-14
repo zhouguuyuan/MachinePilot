@@ -1,5 +1,5 @@
 # Modified for MachinePilot (2026): local maintenance and platform integration; see THIRD_PARTY.md.
-"""本机部署的限制：复用 Baton 状态、Claude 原生沙箱和现有 guard。"""
+"""Local deployment constraints reuse Baton state, the native Claude sandbox, and existing guards."""
 import json
 import math
 import os
@@ -22,7 +22,7 @@ def cost(state):
         return {"known_usd": 0.0, "unknown_calls": 0}
     data = json.loads(path.read_text())
     if not isinstance(data.get("known_usd"), (int, float)) or not math.isfinite(data["known_usd"]):
-        raise ValueError("本机用量记录损坏，停止新增调用")
+        raise ValueError("Local usage record is corrupt; stop new invocations")
     return data
 
 
@@ -40,7 +40,7 @@ def record_cost(result):
 
 
 def settings(req, original):
-    """合并上游 guard；只作用于本服务子进程，不改用户／业务仓库设置。"""
+    """Merge upstream guards for this service subprocesses only, without changing user or business-repository settings."""
     from . import session
     invocation = session.resolve()
     data = json.loads(Path(original).read_text())
@@ -87,9 +87,9 @@ def settings(req, original):
     }
     native = dict(getattr(invocation.repo, "env", ())).get("GIT_STEWARD_NATIVE_SANDBOX", "1")
     if native not in ("0", "1"):
-        raise ValueError("GIT_STEWARD_NATIVE_SANDBOX 必须为 0 或 1")
+        raise ValueError("GIT_STEWARD_NATIVE_SANDBOX must be 0 or 1")
     if native == "0" and not req.readonly and req.role != "scan":
-        # 仅宿主冻结配置可显式关闭这一层；不是失败后的自动无沙箱重试。
+        # Only host-frozen configuration may explicitly disable this layer; never retry without a sandbox after failure.
         data["sandbox"].update(enabled=False, failIfUnavailable=False, allowUnsandboxedCommands=True)
     path = invocation.dirs.ctx / ("local-" + req.log.name + ".settings.json")
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -100,7 +100,7 @@ def settings(req, original):
 
 
 def prepare_git_controls(cwd):
-    """CLI 启动会创建空 config.worktree；在保护基线建立前由宿主提供。"""
+    """CLI startup creates an empty config.worktree; the host supplies it before establishing the protection baseline."""
     from . import session
     state = session.resolve().config.paths.state.resolve()
     for flag in ("--git-common-dir", "--absolute-git-dir"):
@@ -108,10 +108,10 @@ def prepare_git_controls(cwd):
                                 capture_output=True, text=True, check=True, timeout=10)
         directory = Path(result.stdout.strip()).resolve()
         if not directory.is_relative_to(state):
-            raise RuntimeError("拒绝初始化非本服务 owned Git 控制目录")
+            raise RuntimeError("Refusing to initialize a Git control directory not owned by this service")
         path = directory / "config.worktree"
         if path.is_symlink():
-            raise RuntimeError("config.worktree 不能是符号链接")
+            raise RuntimeError("config.worktree must not be a symlink")
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
         except FileExistsError:
@@ -120,21 +120,21 @@ def prepare_git_controls(cwd):
 
 
 def review_diff(req):
-    """只读模型无 Bash；由宿主提供精确 diff，而非要求它越界取得 Git 数据。"""
+    """Read-only models have no Bash; the host supplies the exact diff rather than requesting out-of-scope Git access."""
     from . import session, statefile
     invocation = session.resolve()
     result = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", str(req.cwd), "diff",
                              "--no-ext-diff", "--no-textconv", "--no-renames", invocation.repo.base_ref + "...HEAD"],
                             capture_output=True, check=True, timeout=20)
     if len(result.stdout) > 8 * 1024**2:
-        raise ValueError("评审 diff 超过 8 MiB，不截断或假装完整评审")
+        raise ValueError("Review diff exceeds 8 MiB; never truncate or claim complete review")
     path = invocation.dirs.ctx / ("local-" + req.log.stem + ".diff")
     statefile.replace(path, result.stdout.decode(), mode=0o600)
     return path
 
 
 def freeze_permissions(req, *, reason="permission_denied"):
-    """真实权限／沙箱拒绝锁存到既有仓库状态；下一轮不能绕过重放。"""
+    """Latch actual permission or sandbox denials into existing repository state; later turns cannot bypass them and replay."""
     from . import session, statefile
     path = session.resolve().dirs.state / "local-permission-block.json"
     statefile.replace(path, json.dumps({"role": req.role, "log": str(req.log), "time": time.time(),
@@ -142,41 +142,41 @@ def freeze_permissions(req, *, reason="permission_denied"):
 
 
 def before_push(wt, ref, *, lease=None):
-    """每次实际 push（包括恢复重试）消费冻结 hook，绑定同一干净 HEAD。"""
+    """Every actual push, including recovery attempts, consumes the frozen hook bound to the same clean HEAD."""
     from . import session
     invocation = session.resolve()
     repo = invocation.repo
     source, _, destination = ref.partition(":")
     destination = destination.removeprefix("refs/heads/") if destination else source
     if lease is not None or destination == repo.base_branch:
-        raise ValueError("本机维护禁止 force push 和直接推默认分支")
+        raise ValueError("Local maintenance forbids force-push and direct pushes to the default branch")
     worktree = Path(wt).resolve(strict=True)
     root = invocation.dirs.worktrees.resolve()
     if worktree == root or not worktree.is_relative_to(root) or "publish" not in root.parts:
-        raise ValueError("只能发布 owned 远端维护 worktree")
+        raise ValueError("Only owned remote-maintenance worktrees may be published")
     if (invocation.dirs.state / "local-permission-block.json").exists():
-        raise ValueError("任务已有权限拒绝，禁止发布")
+        raise ValueError("Task already has a permission denial; publication forbidden")
     def git(*args):
         return subprocess.check_output(["git", "-C", str(worktree), *args], timeout=20).strip()
     head = git("rev-parse", "HEAD")
     if git("rev-parse", source) != head or git("diff", "--no-ext-diff", "--no-textconv", "HEAD"):
-        raise ValueError("发布对象不是当前干净的候选 HEAD")
+        raise ValueError("Publication target is not the current clean candidate HEAD")
     expected = ("https://github.com/" + repo.gh_repo + ".git").encode()
     if git("remote", "get-url", "--push", "origin") != expected:
-        raise ValueError("发布 remote 不是 canonical GitHub 目标")
+        raise ValueError("Publication remote is not the canonical GitHub target")
     hook = repo.verify_hook
     if not hook:
-        raise ValueError("没有宿主验证入口，不能发布")
+        raise ValueError("No host validation entry point; publication refused")
     result = subprocess.run([str(hook), str(worktree), repo.base_ref], capture_output=True, timeout=650,
                             preexec_fn=output_limit)
     if result.returncode != 0:
-        raise ValueError("宿主验证失败；本次不 push，检查仓库验证日志")
+        raise ValueError("Host validation failed; do not push. Inspect repository validation logs")
     if git("rev-parse", "HEAD") != head or git("diff", "--no-ext-diff", "--no-textconv", "HEAD"):
-        raise ValueError("验证后候选发生变化，本次不 push")
+        raise ValueError("Candidate changed after validation; do not push")
 
 
 def output_limit():
-    """限制子进程单文件输出；超限会真实失败，而不是截断后伪装成功。"""
+    """Limit each subprocess output file; exceeding the limit fails rather than truncating and claiming success."""
     import resource
     size = 5 * 1024 * 1024
     resource.setrlimit(resource.RLIMIT_FSIZE, (size, size))
@@ -188,7 +188,7 @@ def worker_env(env):
                 "CLAUDECODE", "CLAUDE_CODE_SESSION", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_PARENT_SESSION"):
         env.pop(key, None)
     env["CLAUDE_CODE_DISABLE_BACKGROUND_TASKS"] = "1"
-    # owned clone 已由宿主写入真实身份；模型 Git 不读取 HOME 的全局配置／凭据 helper。
+    # The host supplies genuine identity in owned clones; model Git never reads global HOME configuration or credential helpers.
     env["GIT_CONFIG_GLOBAL"] = "/dev/null"
     env["GIT_CONFIG_NOSYSTEM"] = "1"
     return env

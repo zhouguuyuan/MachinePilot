@@ -1,10 +1,10 @@
 [plugin]
 id = "smart-service"
-name = "长期服务"
+name = "Long-running services"
 version = "0.3.0"
 api_version = 1
 entrypoint = "plugin.py"
-description = "健康检查、状态调和与预授权恢复"
+description = "Health checks, state reconciliation, and preauthorized recovery"
 resource_types = ["service"]
 permissions = ["service_restart", "network", "ai"]
 dependencies = ["systemctl"]

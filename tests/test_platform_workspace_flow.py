@@ -39,7 +39,7 @@ def test_linked_worktree_environment_and_proposal_reaches_receiving_plugin(tmp_p
         receiver['permissions']['read_paths']=[str(main/'.git')]
         app.save(receiver,revision=receiver['revision'])
         assert app.discover('linked-review')['head']
-        assert app.plan('linked-review')['status']=='blocked' # 缺 read_content，不借用工作空间授权。
+        assert app.plan('linked-review')['status']=='blocked' # Missing read_content; workspace permissions are not inherited.
         with pytest.raises(ConfigError,match='owner'):app.register_proposal('fixture',index,'duplicate','duplicate',{'mode':'review'})
         assert (linked/'source.txt').read_text()=='unsaved change'
     finally:app.close()
@@ -67,7 +67,7 @@ def test_workspace_entry_budget_returns_incomplete_and_no_execution(tmp_path):
     resource(layout,'smart-workspace',root,{'ports':False,'max_entries':1},{})
     try:
         facts=app.discover('fixture')
-        assert facts['status']=='incomplete' and '预算' in facts['reason']
+        assert facts['status']=='incomplete' and 'budget' in facts['reason']
         assert app.plan('fixture')['status']=='incomplete'
-        with pytest.raises(ConfigError,match='阻断'):app.submit('fixture')
+        with pytest.raises(ConfigError,match='blocked'):app.submit('fixture')
     finally:app.close()

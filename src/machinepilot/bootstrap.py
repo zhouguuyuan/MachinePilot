@@ -1,4 +1,4 @@
-"""独立解释器复用当前安装树，不要求 Git 运行时重复安装整个包。"""
+"""Independent interpreters reuse the installed tree; Git runtimes need not reinstall the entire package."""
 import sys
 from pathlib import Path
 

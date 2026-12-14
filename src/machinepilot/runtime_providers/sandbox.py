@@ -1,4 +1,4 @@
-"""Harness 二次隔离：无正文许可时不继承资源 worker 的源目录挂载。"""
+"""Secondary Harness isolation: without content permission, do not inherit source mounts from the resource worker."""
 import os
 from pathlib import Path
 import shutil
@@ -10,7 +10,7 @@ from machinepilot.config import ConfigError
 def command(argv, workspace, request, *, network=False):
     executable=shutil.which(argv[0])
     if not shutil.which('bwrap') or not executable:
-        raise ConfigError('缺少 bwrap 或所选 Runtime 可执行程序；不降级为宿主执行')
+        raise ConfigError('bwrap or the selected Runtime executable is missing; no fallback to host execution')
     sandbox=['bwrap','--die-with-parent','--unshare-pid','--unshare-ipc','--unshare-uts','--new-session']
     if not network:sandbox+=['--unshare-net']
     for value in ('/usr','/bin','/lib','/lib64','/etc/ssl','/etc/ca-certificates','/etc/passwd','/etc/group','/etc/nsswitch.conf'):
@@ -28,13 +28,13 @@ def command(argv, workspace, request, *, network=False):
     if target.suffix in {'.js','.mjs'}:
         package=target.parent.parent
         sandbox+=['--ro-bind',str(package),str(package)]
-    # 直接 external 选定的脚本是 Runtime 代码，不是管理资源的隐式正文许可。
+    # An explicitly selected external script is Runtime code, not implicit content permission for managed resources.
     for value in argv[1:]:
         path=Path(value)
         if path.is_absolute() and path.suffix in {'.py','.js','.mjs'} and path.is_file():
-            if path.resolve()!=path:raise ConfigError('Runtime 脚本路径不能含链接')
+            if path.resolve()!=path:raise ConfigError('Runtime script path must not contain symlinks')
             sandbox+=['--ro-bind',str(path),str(path)]
     if request.allow_content and request.read_paths:
-        raise ConfigError('上下文型 CLI Harness 不挂载资源正文；需要受控文件工具时请选择 MicroAgent')
+        raise ConfigError('Context-based CLI Harnesses do not mount resource contents; select MicroAgent for controlled file tools')
     sandbox+=['--bind',str(workspace),str(workspace),'--chdir',str(workspace)]
     return [*sandbox,'--',*argv]

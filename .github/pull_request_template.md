@@ -1,11 +1,11 @@
-## 用户可见变化
+## User-visible changes
 
-说明解决的场景与结果，关联 Issue（如有）。
+Describe the use case and outcome; link an issue if available.
 
-## 验证
+## Verification
 
-列出实际执行的命令与结果；未运行或未验证的部分请直说。
+List commands actually run and their results. Identify anything not run or unverified.
 
-## 权限、兼容与恢复
+## Permissions, compatibility, and recovery
 
-说明是否影响资源权限、配置、插件/Runtime 协议或恢复路径；没有影响可写“不涉及”。不要提交凭据、私人配置、运行数据库或原始业务日志。第三方改动须保留版权和许可。
+Describe effects on resource permissions, configuration, plugin/runtime protocols, or recovery paths; write “not applicable” if none. Do not commit credentials, private configuration, runtime databases, or raw business logs. Preserve third-party copyright and license notices.

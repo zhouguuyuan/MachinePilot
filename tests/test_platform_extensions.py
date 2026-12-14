@@ -33,7 +33,7 @@ def test_bundled_real_plugin_and_policy_pack_registration(tmp_path):
         assert created['status']=='success',created
         saved=app.registry.get('host-health')
         assert not saved.enabled and not saved.permissions.ai and not saved.permissions.write
-        assert app.catalog.list()[0]['id'] # 安装包不会执行或激活新自动化
+        assert app.catalog.list()[0]['id'] # Installation never executes or activates new automation
 
 
 def test_pack_rejects_private_paths_permissions_and_scripts(tmp_path):
@@ -72,4 +72,4 @@ def test_github_fixed_commit_upgrade_rollback_and_remote_symlink_rejection(tmp_p
     catalog.uninstall('smart-fixture')
     with pytest.raises(ConfigError):catalog.install(url,ref='--help')
     (source/'external-link').symlink_to('/tmp');git('add','.');git('commit','-m','fixture bad link');bad=git('rev-parse','HEAD')
-    with pytest.raises(ConfigError,match='符号链接'):catalog.install(url,ref=bad)
+    with pytest.raises(ConfigError,match='Extension source contains symlinks; installation refused'):catalog.install(url,ref=bad)

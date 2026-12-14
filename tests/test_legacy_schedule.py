@@ -12,7 +12,7 @@ from machinepilot.scheduling import render
 
 def registry(tmp_path):
     source = tmp_path / "tc.json"
-    source.write_text(json.dumps({"version": 1, "policies": [{"id": "temp", "name": "测试", "kind": "directory",
+    source.write_text(json.dumps({"version": 1, "policies": [{"id": "temp", "name": "Test", "kind": "directory",
                        "root": str(tmp_path / "tmp"), "enabled": True, "retention_days": 7, "interval_hours": 24}]}))
     return source
 
@@ -63,7 +63,7 @@ def test_source_drift_and_duplicate_ids(tmp_path):
     assert legacy.status(res)["source_changed"] is True
     data["policies"].append(data["policies"][0])
     source.write_text(json.dumps(data))
-    with pytest.raises(ConfigError, match="重复"):
+    with pytest.raises(ConfigError, match="Duplicate"):
         legacy.import_tc(source)
 
 

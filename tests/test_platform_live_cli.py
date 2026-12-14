@@ -27,9 +27,9 @@ def test_cli_observes_real_daemon_and_refuses_other_layout(tmp_path,capsys):
         result=json.loads(capsys.readouterr().out)
         assert result['scheduler']['running'] is True and result['resources']['total']==9
         config='/not-the-same-layout'
-        with pytest.raises(ConfigError,match='不是当前配置'):live_read(layout,'/api/overview')
+        with pytest.raises(ConfigError,match='not the configured console'):live_read(layout,'/api/overview')
     finally:server.shutdown();server.server_close();thread.join(timeout=5)
-    with pytest.raises(ConfigError,match='后台状态未知'):live_read(layout,'/api/overview')
+    with pytest.raises(ConfigError,match='background state is unknown'):live_read(layout,'/api/overview')
 
 
 def test_no_deployment_has_no_inferred_external_status(tmp_path):

@@ -1,4 +1,4 @@
-"""调度、部署回退和原生 unit 语法测试。"""
+"""Tests for scheduling, deployment rollback, and native unit syntax."""
 import copy
 import importlib.util
 import sys
@@ -43,7 +43,7 @@ class ManagementTests(unittest.TestCase):
         self.assertFalse(config.load(self.registry)['policies'][0]['enabled'])
 
     def test_policy_edit_cannot_silently_change_fixed_action_or_domain_ttl(self):
-        with self.assertRaisesRegex(ValueError,'固定动作'):
+        with self.assertRaisesRegex(ValueError,'fixed action'):
             management.change('fixture',replacement=dict(self.p,action='npm'))
         domain=self.home/'domain'
         entry=domain/'tools/scripts/project_cleanup.py'
@@ -52,7 +52,7 @@ class ManagementTests(unittest.TestCase):
         p=dict(id='domain',name='domain',kind='legacy_gc',enabled=False,root=str(domain),action='crypto-maintenance',retention_days=7)
         data={'version':1,'policies':[p]}
         config.save(data,self.registry)
-        with self.assertRaisesRegex(ValueError,'领域保留期'):
+        with self.assertRaisesRegex(ValueError,'Domain retention'):
             management.change('domain',replacement=dict(p,retention_days=30))
         self.assertEqual(config.load(self.registry),data)
 
@@ -210,7 +210,7 @@ print(json.dumps(dict(id='advisor-fixture',name='fixture',kind='directory',root=
             result=system.install()
         self.assertEqual(result['status'],'needs_admin')
         self.assertFalse(result['executed'])
-        self.assertIn('真实交互终端',result['next'])
+        self.assertIn('real interactive terminal',result['next'])
         self.assertEqual(run.call_count,1)
 
     def test_system_marker_distinguishes_missing_unreadable_and_untrusted(self):
@@ -283,7 +283,7 @@ print(json.dumps(dict(id='advisor-fixture',name='fixture',kind='directory',root=
             self.assertEqual(directory.stat().st_mode & 0o777,0o755)
             (directory/'unknown-secret').write_text('fixture')
             os.chmod(directory,0o700)
-            with self.assertRaisesRegex(RuntimeError,'未识别文件'):
+            with self.assertRaisesRegex(RuntimeError,'unknown files'):
                 module.status_directory()
             self.assertEqual(directory.stat().st_mode & 0o777,0o700)
 

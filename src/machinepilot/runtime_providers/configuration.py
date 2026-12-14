@@ -1,4 +1,4 @@
-"""持久 Runtime/provider Schema；凭据只允许引用，不保存明文。"""
+"""Persistent Runtime/provider schema; credentials use references only, never stored plaintext."""
 import re
 from typing import Literal
 from pydantic import Field, field_validator
@@ -24,7 +24,7 @@ class Provider(Model):
     @classmethod
     def reference(cls, value):
         if value is not None and not re.fullmatch(r'[A-Z_][A-Z0-9_]{0,127}', value):
-            raise ValueError('凭据引用必须是环境变量名')
+            raise ValueError('Credential references must be environment-variable names')
         return value
 
 
@@ -46,27 +46,27 @@ class Runtime(Model):
     @classmethod
     def references(cls, values):
         if any(not re.fullmatch(r'[A-Z_][A-Z0-9_]{0,127}', value) for value in values):
-            raise ValueError('env_refs 只能包含环境变量名')
+            raise ValueError('env_refs may contain only environment-variable names')
         return values
 
 
 def validate(value):
     if set(value) != {'runtimes', 'providers'}:
-        raise ConfigError('需要 runtimes/providers 两个映射')
+        raise ConfigError('Requires runtimes and providers mappings')
     for collection in value.values():
         if not isinstance(collection, dict) or any(not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_-]{0,63}', name) for name in collection):
-            raise ConfigError('Runtime/provider 标识格式错误')
+            raise ConfigError('Invalid Runtime/provider identifier format')
     providers = {name: Provider.model_validate(spec).model_dump(exclude_none=True) for name, spec in value['providers'].items()}
     runtimes = {}
     for name, spec in value['runtimes'].items():
         runtime = Runtime.model_validate(spec)
         if runtime.kind == 'microagent' and runtime.provider not in providers:
-            raise ConfigError('MicroAgent 引用了不存在的 provider：' + str(runtime.provider))
+            raise ConfigError('MicroAgent references a missing provider: ' + str(runtime.provider))
         if runtime.kind != 'microagent' and runtime.provider is not None:
-            raise ConfigError('此 CLI/External Harness 不消费平台 provider；不能静默改用其默认服务。请选择 MicroAgent，或在 Runtime 扩展 config 中明确 endpoint/model/凭据引用。')
+            raise ConfigError('This CLI/External Harness does not consume platform providers; never silently use its default service. Select MicroAgent or explicitly declare endpoint, model, and credential references in the Runtime extension config.')
         if runtime.kind == 'external' and not runtime.argv and not runtime.extension:
-            raise ConfigError('external Runtime 缺少 argv 或已安装 extension')
+            raise ConfigError('External Runtime requires argv or an installed extension')
         if runtime.extension and runtime.argv:
-            raise ConfigError('Runtime extension 与直接 argv 不能同时指定')
+            raise ConfigError('Runtime extension and direct argv cannot both be specified')
         runtimes[name] = runtime.model_dump(exclude_none=True)
     return {'runtimes': runtimes, 'providers': providers}

@@ -1,4 +1,4 @@
-"""宿主发布入口和 linked worktree 控制文件的行为测试；无 GitHub 副作用。"""
+"""Host publication and linked-worktree control-file behavior, without GitHub side effects."""
 import importlib.util
 import os
 from pathlib import Path

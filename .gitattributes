@@ -1,4 +1,4 @@
-# 构建产物通过源码重建；第三方许可保留上游原文与空白。
+# Rebuild generated assets from source; preserve original third-party license text and whitespace.
 src/machinepilot/static/assets/* -whitespace linguist-generated=true
 licenses/*.txt -whitespace linguist-vendored=true
 src/machinepilot/plugins/smart_git/vendor/baton/** linguist-vendored=true

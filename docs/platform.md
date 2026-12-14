@@ -1,23 +1,23 @@
-# 平台使用与扩展 SDK
+# Platform guide and extension SDK
 
-[返回 README](../README.md) · [成熟引擎与迁移](legacy.md) · [贡献指南](../CONTRIBUTING.md)
+[Project overview](../README.md) · [Established engines and migration](legacy.md) · [Contributing](../CONTRIBUTING.md)
 
-## 安装部署与常见问题
+## Installation and troubleshooting
 
-新安装先按 [README 快速开始](../README.md#快速开始)使用专用虚拟环境和隔离 `--home`。不要先迁移、安装 systemd 服务或配置模型。`examples/resources/host-health.yaml` 可直接登记；CLI 与 Web 必须指向同一 `--home` 才共享资源。
+Start with the [README quick start](../README.md#quick-start), a dedicated virtual environment, and isolated `--home`. Migration, systemd installation, and models are not prerequisites. Register `examples/resources/host-health.yaml` directly. CLI and Web must use the same `--home` to share resources.
 
-| 现象 | 下一步 |
+| Symptom | Next step |
 | --- | --- |
-| `mach` 不存在 | 源码安装后使用 `.venv/bin/mach`，或先激活专用虚拟环境；不用 sudo pip |
-| 界面打开但资源不可执行 | 插件启用、资源启用是两步；检查活动结果、缺失命令和沙箱，不把 Web 可访问当成执行验收 |
-| `bwrap` 不存在 | 安装发行版的 bubblewrap；例如 Debian/Ubuntu 的 `sudo apt install bubblewrap`，由用户自行确认系统包安装 |
-| 系统拒绝创建 namespace | 使用支持非特权 bwrap 的运行环境，检查发行版/AppArmor/容器限制；不关闭安全机制或退回无隔离执行 |
-| 端口已占用 | 换一个未占用的回环端口，并在浏览器访问该端口；不要停止不相关服务 |
-| 资源已存在 | 检查当前 `--home`，不要重复 `create`；编辑使用带 revision 的 `save` |
-| 旧预览失效 | 配置、插件/Runtime 或对象身份已变；重新预览再明确执行 |
-| 没有模型或不想付费 | 只读健康、确定性规则不要求模型；不要在 Runtime 中填假凭据来通过检查 |
+| `mach` is missing | Use `.venv/bin/mach` after source installation, or activate the dedicated environment; never sudo pip |
+| UI opens but a resource cannot run | Plugin and resource enablement are separate. Inspect activity, missing commands, and sandbox errors; Web availability is not execution acceptance |
+| `bwrap` is missing | Install the distribution's bubblewrap package, such as `sudo apt install bubblewrap` on Debian/Ubuntu, with explicit user confirmation |
+| Namespace creation is denied | Use an environment supporting unprivileged bwrap and inspect distribution/AppArmor/container restrictions; do not disable security or fall back to unsandboxed execution |
+| Port is occupied | Choose an unused loopback port and open that port; do not stop unrelated services |
+| Resource already exists | Check `--home`; do not repeat create. Edit through save with its revision |
+| Preview is stale | Configuration, plugin/Runtime, or object identity changed; preview again before explicit execution |
+| No model or no paid usage wanted | Read-only health and deterministic rules need no model. Never enter fake credentials to pass Runtime validation |
 
-确认要接管默认用户布局的 Web 后，再运行以下命令；这是显式部署，不属于隔离演示：
+Only after deciding to adopt Web in the default user layout, run:
 
 ```bash
 mach console install
@@ -25,15 +25,15 @@ mach console status
 mach console rollback
 ```
 
-安装只管理 Web unit 和部署回退点，不自动启用新业务 timer。已有部署、Clean/Git 策略与恢复语义见[成熟引擎说明](legacy.md)。不要给隔离测试配置执行真实用户服务安装。
+This is explicit deployment, not an isolated demo. It manages only the Web unit and deployment rollback point, without enabling new business timers. See [established engines](legacy.md) for existing deployments and Clean/Git recovery semantics. Never install real user services from isolated test configuration.
 
-## 先跑一条只读路径
+## Run a read-only path
 
-在安装 `platform` extras 后，保存 `host.yaml`：
+After installing the `platform` extras, save `host.yaml`:
 
 ```yaml
 id: host
-name: 本机健康
+name: Host health
 plugin: smart-health
 enabled: false
 policy:
@@ -55,30 +55,30 @@ mach run host --apply
 mach task show RUN_ID
 ```
 
-也可在 Web 四步向导中登记同一资源。运行记录中 `sample.producer=host-psutil` 表示由宿主只读采样后送入隔离 worker；PID/network namespace 内视图不冒称宿主进程或端口。SMART 未授权时显示 unavailable，不以零值冒充可用。
+The four-step Web wizard can register the same resource. In a run record, `sample.producer=host-psutil` means read-only host sampling supplied data to the isolated worker. PID/network namespace views never claim to represent host processes or ports. Without SMART permission, the result is unavailable, not a fabricated zero.
 
-资源配置是 YAML 真源。保存现有资源使用 `mach resource save --file host.yaml --revision N`；Web 保存自动携带读取时的 revision。`runtimes` 是阶段到已配置 Runtime 名称的映射，不是模型名。
+YAML is the resource configuration source of truth. Save existing resources with `mach resource save --file host.yaml --revision N`; Web saves include the revision read earlier. `runtimes` maps phases to configured Runtime names, not model names.
 
-## 八插件的权限与恢复边界
+## Eight plugins: permissions and recovery
 
-| 插件 | 最小主路径 | 重要边界 |
+| Plugin | Main path | Boundaries |
 | --- | --- | --- |
-| SmartClean | 临时文件 → 有界预览 → trash 或 archive → 按原 run 撤销 | trash 需 trash；archive 需 archive+write；撤销需 restore；未知新目录局部扣留，明确批准后重新预览；同盘移动不释放空间。现役永久清理仍走原 systemd helper。 |
-| SmartGit | 登记仓库 → 只读 diff → 指定 Runtime review → 输入不变跳过 | review 需 read_content+ai，联网 Runtime 另需 network；linked worktree 必须独立授权主仓库 `.git` read_paths。写维护只通过成熟领域策略及统一 `git:owner/repo` 资源，保留权限、冻结、验证与 SHA 门。新 YAML maintain 的 Runtime 委托契约尚未实现，预览 blocked，不忽略所选 Runtime 或复制第二套策略。 |
-| SmartBackup | init → 备份 → check → snapshots → restore 到新目录 | repository 与现有目标父目录必须明确，password_env 仅凭据引用；源只读、目标读写独立授权；SQLite 在线 backup，DuckDB 无一致性契约则阻断；retain/prune 另需永久删除授权。 |
-| SmartHealth | 宿主采样 → 持续阈值 / EWMA → 指标历史 | 正常零模型调用；诊断需 ai/network、diagnose 与 operate Runtime；同一持续异常只尝试一次，恢复后再出现可重新诊断；诊断失败不阻断采集，不杀进程。 |
-| SmartService | 登记 user unit 或已有 rootless Compose service → 预期状态 → 受限恢复 | 恢复需 service_restart、冷却与次数预算。未知 unit 不创建；Compose 只启动/停止/重启已有容器，不执行 up/build/exec，不向 worker 暴露 Docker/D-Bus socket。 |
-| SmartOrganizer | 有界元数据规则 → 未知项可选分类 → 根内 no-replace 移动 → 撤销 | 需 write，撤销另需 restore；模型只提根内移动；正文另需 read_content；冲突/身份变化留原位，不跨盘复制再删。 |
-| SmartDependency | 只读盘点 → uv/pip/npm 独立候选环境 → 登记验证 → 写回声明/lock → 撤销 | 项目更新需 read_content+dependency_update；联网解析另需 network；不替换生产 venv，不默认更新系统包。apt/未知 CLI 无安装者契约时只读盘点/明确阻断，不声称已升级。 |
-| SmartWorkspace | 有界关联项目 / venv / worktree / 宿主端口 → 生成接收方资源 | 年龄不证明闲置或任务结束；新 Git/Clean/Backup 资源始终禁用、无继承权限。Agent 状态文件正文需独立 read_content 与读取路径。 |
+| SmartClean | Temporary files → bounded preview → trash/archive → undo by original run | Trash requires trash; archive requires archive+write; undo requires restore. New directories remain withheld until explicit approval and a new preview. Same-filesystem moves do not reclaim space. Existing permanent cleanup retains its systemd helper |
+| SmartGit | Registered repository → read-only diff → selected Runtime review → skip unchanged input | Review requires read_content+ai, plus network for online Runtimes. Linked worktrees separately authorize the main `.git` through read_paths. Write maintenance uses established domain policies and unified `git:owner/repo` resources, preserving permission, freeze, validation, and SHA gates. New YAML maintain delegation is not implemented: preview is blocked rather than ignoring the selected Runtime or duplicating policies |
+| SmartBackup | Init → backup → check → snapshots → restore to a new directory | Explicit repository and existing destination parents; password_env is only a credential reference. Source read and destination write permissions are separate. SQLite uses online backup; DuckDB requires a consistency contract. Retain/prune need separate permanent-deletion permission |
+| SmartHealth | Host samples → sustained thresholds/EWMA → metric history | Normal operation makes no model calls. Diagnosis requires ai/network, diagnose, and an operate Runtime. Attempt a continuing anomaly only once; recurrence after recovery may trigger again. Diagnosis failure does not block collection or authorize process termination |
+| SmartService | Registered user unit or existing rootless Compose service → desired state → restricted recovery | Recovery requires service_restart, cooldown, and attempt budgets. Unknown units are not created. Compose can start/stop/restart existing containers only, never up/build/exec. Workers receive no Docker/D-Bus socket |
+| SmartOrganizer | Bounded metadata rules → optional unknown-file classification → root-local no-replace moves → undo | Write permission required; undo also requires restore. Models propose in-root moves only; content requires read_content separately. Conflicts or identity changes stay in place. No cross-filesystem copy-and-delete |
+| SmartDependency | Read-only inventory → independent uv/pip/npm candidate environment → registered validation → manifest/lock write-back → undo | Project updates require read_content+dependency_update; online resolution also requires network. Never replace production venvs or default to system-package updates. Without an installer contract, apt/unknown CLIs remain read-only or blocked, never falsely upgraded |
+| SmartWorkspace | Bounded project/venv/worktree/host-port association → receiving resources | Age proves neither inactivity nor completion. New Git/Clean/Backup resources are disabled and inherit no permissions. Agent-state contents require separate read_content and read paths |
 
-所有策略字段以插件页可读取的 JSON Schema 为准；可用 `mach plugin schema smart-backup` 查看，不要在策略内塞权限、shell 字符串或凭据。
+Plugin JSON Schema is authoritative; inspect it through the plugin page or `mach plugin schema smart-backup`. Never put permissions, shell strings, or credentials inside policy fields.
 
-### 备份范例（仅在明确授权目标后）
+### Backup example: explicitly authorize destinations first
 
 ```yaml
 id: project-backup
-name: 项目备份
+name: Project backup
 plugin: smart-backup
 path: /absolute/project
 enabled: false
@@ -94,58 +94,58 @@ permissions:
   write_paths: [/absolute/backup-parent, /absolute/restore-parent]
 ```
 
-`write_paths` 选择已存在的精确父目录；恢复目录本身必须尚不存在。运行 `mach plan project-backup --action init` / `mach run project-backup --action init --apply` 初始化；随后默认 operate。restore 可在策略 `snapshot_id` 选择已记录 snapshot 的唯一十六进制前缀。密码由宿主环境提供，不进入配置、argv 或 Web 响应。远端 backend 的真实凭据、网络和一致性仍需单独验证，不能拿本地 fixture 通过代表云端验收。
+`write_paths` selects existing exact parent directories; the restore directory itself must not exist. Initialize with `mach plan project-backup --action init` and `mach run project-backup --action init --apply`, then use the default operate action. Restore may select a recorded snapshot's unique hexadecimal prefix through `snapshot_id`. Passwords come from the host environment, not configuration, argv, or Web responses. Real remote credentials, network access, and consistency require separate verification; passing a local fixture is not cloud acceptance.
 
-### Compose 窄接口
+### Narrow Compose interface
 
-策略需 `backend=compose`、`compose_file`、`compose_project`、`service`、`docker_host=unix:///run/user/UID/docker.sock`。文件位于资源授权路径且 read_content 已授权；socket 必须属于当前用户并且 daemon 的 SecurityOptions 证明 rootless。现有容器的 project/service/config_files 标签必须与登记精确一致。
+Policy requires `backend=compose`, `compose_file`, `compose_project`, `service`, and `docker_host=unix:///run/user/UID/docker.sock`. The file must be within authorized paths with read_content permission. The socket belongs to the current user, and daemon SecurityOptions must establish rootless operation. Existing container project/service/config_files labels must match registration exactly.
 
-宿主以空 Docker config 和明确 host 查询标签/身份，恢复前重新检查，再仅对这些完整 container ID 操作。不会解析 Compose 文件的 include/env_file，不拉镜像、不部署容器、不接受 rootful/TCP socket。仅有协议 fixture 验证不等于本机已安装或启动 rootless Docker；依赖缺失会明确失败。
+The host queries identity and labels with an empty Docker config and explicit host, rechecks before recovery, then operates only on those complete container IDs. It does not resolve Compose include/env_file, pull images, deploy containers, or accept rootful/TCP sockets. Protocol fixtures do not prove rootless Docker is installed or running; missing dependencies fail explicitly.
 
-## 调度、取消与版本
+## Scheduling, cancellation, and versions
 
-资源的 `schedule.owner` 是 manual / daemon / systemd。daemon 可用 interval、五字段 cron+timezone、file 去抖、anomaly（event_source 指向 Health 资源）。manual 不启动内部定时器；systemd owner 不加入 APScheduler。已有 Clean/Git 保留原周期和预算，统一页面只展示并请求原入口。
+`schedule.owner` is manual, daemon, or systemd. Daemon triggers support intervals, five-field cron with timezone, debounced files, and anomalies whose event_source names a Health resource. Manual resources create no internal timer; systemd-owned resources bypass APScheduler. Existing Clean/Git engines retain their periods and budgets; unified pages display and request their original entry points.
 
-`mach daemon` / `mach serve` 启动同一应用服务，默认带 Scheduler；`--no-scheduler` 适合只开临时 Web。状态库控制单实例、输入去重、路径租约和队列；pending 可恢复，执行者已死的 running 标 unknown、不重放。递交前的安全预检故障最多在后续触发中尝试 3 次；进入递交后结果未确认则阻断，不自动重放。错误原因、尝试次数和是否需显式修正保留在 Scheduler 状态。
+`mach daemon` and `mach serve` start the same application service with Scheduler by default. `--no-scheduler` is suitable for temporary Web access. The state store owns singleton execution, input deduplication, path leases, and queues. Pending work can recover; running work with a dead executor becomes unknown, without replay. Safe pre-submission preflight failures may be attempted at most three times on later triggers. Once submission begins, unconfirmed outcomes block automatic replay. Scheduler state retains the cause, attempts, and need for explicit correction.
 
-`mach task cancel RUN_ID` 可以由另一个进程递交，执行者读取同一队列取消位。transient worker 随所属 daemon 停止；独立进程组和 bwrap 清理子进程。取消并非撤销，已有移动用原运行的恢复接口，已提交的 systemd/远端动作以领域结果为准。
+Another process can submit `mach task cancel RUN_ID`; the executor reads the shared queue cancellation bit. Transient workers stop with their owning daemon; process groups and bwrap clean up children. Cancellation is not undo. Restore moves through the original run's recovery interface; systemd or remote actions already submitted remain subject to domain outcomes.
 
-预览和队列绑定资源 revision、插件目录/manifest、选中 Runtime/provider 与 Runtime 扩展版本。变化必须重新预览；排队/运行任务引用的扩展不能停用、升级、卸载或回退。版本目录保留，卸载不删资源/历史；`mach plugin restore EXTENSION_ID` 仅恢复保留版本的安装记录，仍禁用。
+Previews and queued tasks bind resource revision, plugin directory/manifest, selected Runtime/provider, and Runtime-extension version. Changes require a new preview. Extensions referenced by queued/running work cannot be disabled, upgraded, uninstalled, or rolled back. Version directories remain; uninstall preserves resources/history. `mach plugin restore EXTENSION_ID` restores only a retained version's installation record and leaves it disabled.
 
-## Harness 与模型 provider
+## Harnesses and model providers
 
-保存完整配置：
+Save a complete configuration, replacing model placeholders with models actually available to you:
 
 ```json
 {
   "providers": {
-    "local": {"kind":"ollama","base_url":"http://127.0.0.1:11434","model":"明确填写本机已有模型"}
+    "local": {"kind":"ollama","base_url":"http://127.0.0.1:11434","model":"YOUR_INSTALLED_LOCAL_MODEL"}
   },
   "runtimes": {
     "local_agent": {"kind":"microagent","provider":"local","max_turns":8,"timeout_seconds":120},
-    "review_codex": {"kind":"codex","model":"明确填写已有权限的模型"}
+    "review_codex": {"kind":"codex","model":"YOUR_AUTHORIZED_MODEL"}
   }
 }
 ```
 
-`mach console set-runtimes --file runtimes.json` 或 Runtime 页保存；密钥仅 `api_key_env` / `env_refs` 引用。保存不调用模型。`mach console probe-provider NAME` / “读取模型列表”只请求官方 SDK 的列表接口（Ollama 为本机 tags），不请求模型生成；列表成功不证明推理/余额/模型访问正常，失败也不证明兼容服务的推理不可用。认证未知、费用未知保持未知。
+Use `mach console set-runtimes --file runtimes.json` or save on the Runtime page. Secrets use only `api_key_env`/`env_refs` references. Saving invokes no model. `mach console probe-provider NAME` or **Read model list** requests only the SDK list endpoint, or local Ollama tags, never generation. List success proves neither inference, balance, nor model access; list failure does not prove a compatible service cannot infer. Unknown authentication and cost stay unknown.
 
-MicroAgent 支持有界多轮，只开放 list_directory/stat_file/read_file/search_files/get_resource_state/get_policy 六个只读工具；路径、正文授权、符号链接、凭据、输入/输出字节与 token/轮数由宿主检查。无任意 shell。
+MicroAgent supports bounded multi-turn execution with six read-only tools: list_directory, stat_file, read_file, search_files, get_resource_state, and get_policy. The host checks paths, content permission, symlinks, credentials, input/output bytes, tokens, and turns. There is no arbitrary shell.
 
-Claude CLI 使用 no-tools/strict MCP/safe-mode/dontAsk 并校验成功与 permission_denials；Codex 使用 exec JSONL/read-only/ephemeral；OpenCode 使用 run JSON 与全部工具 deny；External 使用单 JSON stdin/stdout。后三者没有统一的原生 max_turns，界面如实展示能力限制。平台 `provider` 映射目前只由 MicroAgent 消费；CLI/External 配置顶层 provider 会在保存时明确拒绝，避免静默改用默认服务。CLI 使用其自身认证与明确 model；External 通过请求 model 接收选择，Runtime 扩展则使用其 config 的 endpoint/model/凭据引用。未安装命令、不兼容协议或认证失败会阻断，不静默放权/换 provider。CLI Harness 不挂载受管资源目录，只看到明确提供的上下文；需要受控文件工具时使用 MicroAgent。真实模型验证会消耗额度，不能为验证接通擅自调用。
+Claude CLI uses no-tools/strict MCP/safe-mode/dontAsk and verifies success and permission_denials. Codex uses exec JSONL/read-only/ephemeral. OpenCode uses run JSON with every tool denied. External uses one JSON stdin/stdout exchange. The latter three have no shared native max_turns mechanism; the interface reports their limits. Only MicroAgent currently consumes platform provider mappings. Top-level provider configuration for CLI/External is rejected at save, preventing silent use of a default service. CLIs use their own authentication and an explicit model; External receives the request model, while Runtime extensions use config endpoint/model/credential references. Missing commands, incompatible protocols, and authentication failures block without permission expansion or provider switching. CLI Harnesses see only supplied context, not managed-resource mounts; use MicroAgent for controlled file tools. Real generation consumes quota and requires separate authorization.
 
-### 网络与代理
+### Network and proxies
 
-当前部分联网适配沿用 `127.0.0.1:7890` 本地代理约定（例如项目依赖联网更新及 MicroAgent 的部分外部 provider 路径），这不是所有 Linux 用户默认都有的网络条件。平台不会替你安装或启动代理；没有相应代理时不要启用依赖该约定的联网任务。只读健康示例不联网，本地 provider 的回环连接直连。外部 CLI 使用其自身网络配置；远程执行主机不能把本机回环代理当远端可用地址。通用可配置代理尚未覆盖所有适配器，不能把设置一个环境变量宣称为全平台已支持。
+Some network adapters currently use the local `127.0.0.1:7890` proxy convention, including project dependency updates and some external MicroAgent provider paths. This is not a default available on every Linux host. The platform neither installs nor starts a proxy; do not enable dependent online tasks without it. Read-only health is offline; local-provider loopback connections are direct. External CLIs use their own network configuration. Remote execution hosts cannot treat a local computer's loopback proxy as a reachable remote service. General configurable proxy support is not implemented across all adapters; setting one environment variable is not proof of platform-wide coverage.
 
-## 三类扩展 SDK
+## Three extension types
 
-扩展是目录：`plugin.toml`、`policy.schema.json`、入口 `plugin.py`（策略包只含数据）。安装从 manifest/schema 读取，不 import 扩展，不执行 setup/npm 脚本；拒绝 symlink、上跳和大小超预算。远程仅 GitHub HTTPS + 固定 ref，记录真实 commit，安装/升级后禁用。
+An extension directory contains `plugin.toml`, `policy.schema.json`, and `plugin.py`; policy packs contain data only. Installation reads manifests/schemas without importing extensions or executing setup/npm scripts. Symlinks, parent traversal, and oversized packages are refused. Remote installation accepts GitHub HTTPS with a fixed ref, records the actual commit, and leaves installs/upgrades disabled.
 
 ```toml
 [plugin]
 id = "smart-directory-count"
-name = "目录数量"
+name = "Directory count"
 version = "1.0.0"
 api_version = 1
 type = "management-plugin"
@@ -153,7 +153,7 @@ entrypoint = "plugin.py"
 permissions = []
 ```
 
-完整示例随包提供：
+Bundled examples:
 
 ```bash
 mach plugin install bundled:plugins/directory-count
@@ -165,14 +165,14 @@ mach plugin uninstall EXTENSION_ID
 mach plugin restore EXTENSION_ID
 ```
 
-- **management-plugin**：stdin `{resource, operation, run_id, state_dir, ...}`，operation 为 discover/plan/execute/undo 等；stdout `{ok:true,result:...}`，失败 `{ok:false,error:"可操作说明"}`。plan 返回 ActionPlan：resource_id/plugin/action/configuration/snapshot/actions/required_permissions/status。execute 返回 ExecutionResult：status/message/data/undo_available。入口在独立 bwrap 中，不得假定 HOME、网络或源目录可写。
-- **runtime-provider**：配置为 Runtime `kind=external, extension=EXTENSION_ID, config={...}`；manifest 权限必须同时获得安装 grant 和资源许可。stdin 为 AgentRequest（task/context/output_schema/预算），stdout `{status:"success",output:{...},model,usage,cost_usd}`；独立沙箱只挂选定入口与运行依赖，无资源目录或平台全局配置。例子通过官方 OpenAI SDK 单轮调用，支持更换明确 endpoint/model/凭据引用，不自动选付费模型。
-- **policy-pack**：`pack.json` 的 resources 数组只产生禁用资源提案；不携带权限、凭据、脚本、绝对私人路径或隐式启用。Web 必须先审阅再登记，接收插件重新校验自己的 Schema。登记部分失败会保留成功部分并明示 partial，不假装原子完成。
+- **management-plugin:** stdin `{resource, operation, run_id, state_dir, ...}`, with discover/plan/execute/undo operations. stdout returns `{ok:true,result:...}` or `{ok:false,error:"Actionable explanation"}`. Plan returns ActionPlan fields resource_id/plugin/action/configuration/snapshot/actions/required_permissions/status. Execute returns ExecutionResult fields status/message/data/undo_available. Entry points run in independent bwrap and cannot assume HOME, network, or writable source directories.
+- **runtime-provider:** Runtime configuration uses `kind=external, extension=EXTENSION_ID, config={...}`. Manifest permissions require both installation grants and resource permissions. stdin is AgentRequest (task/context/output_schema/budgets); stdout is `{status:"success",output:{...},model,usage,cost_usd}`. An independent sandbox mounts only the selected entry point and dependencies, not resource directories or platform-global configuration. The example uses one official OpenAI SDK turn with explicit endpoint/model/credential references, never automatic paid-model selection.
+- **policy-pack:** the `pack.json` resources array produces disabled proposals only. No permissions, credentials, scripts, private absolute paths, or implicit enablement. Web requires review before registration, and receiving plugins revalidate their own schemas. Partial registration preserves successful entries and reports partial, not fabricated atomic completion.
 
-示例源码位于安装包 `machinepilot/marketplace/examples/`。`marketplace/index.json` 是本地示例索引，不代表已有公共 Registry。发布/收费/自动信任外部索引不在默认授权内。
+Examples ship under `machinepilot/marketplace/examples/`. `marketplace/index.json` is a local index, not an existing public registry. Publication, billing, and automatic trust of external indexes are outside default authorization.
 
-## 构建与验证
+## Build and verification
 
-前端：`npm --prefix frontend ci`，然后 `npm --prefix frontend run build`；生产运行不需要 Node。Python wheel 包含静态 JS/CSS、八插件 manifest/schema、示例扩展及上游 NOTICE。
+Frontend: run `npm --prefix frontend ci`, then `npm --prefix frontend run build`. Production does not need Node. Python wheels include static JS/CSS, eight plugin manifests/schemas, example extensions, and upstream NOTICE files.
 
-测试每批不超过三个文件。Clean 的测试数据不能放在 `.claude` / 生产项目等受保护祖先下，使用自己创建的 `/tmp` basetemp；不要修改生产保护规则来迎合测试。实际模型和云备份/生产服务/系统升级的验收须另有授权，fake HTTP/CLI 仅证明协议与权限边界。
+Run tests in batches of no more than three files. Clean fixtures belong in newly created `/tmp` basetemp directories, never under protected ancestors such as `.claude` or production projects. Do not weaken production protections for tests. Real-model, cloud-backup, production-service, and system-upgrade acceptance needs separate authorization; fake HTTP/CLI tests establish only protocol and permission behavior.

@@ -1,4 +1,4 @@
-"""资源专属有界 Unix RPC；回调定义唯一许可操作，不提供 shell。"""
+"""Resource-specific bounded Unix RPC; callbacks define the only permitted operations, without a shell."""
 from contextlib import contextmanager
 import json
 import os
@@ -18,10 +18,10 @@ def endpoint(callback, *, prefix, request_limit, response_limit, timeout, on_clo
             self.request.settimeout(timeout)
             try:
                 raw=self.rfile.readline(request_limit+1)
-                if len(raw)>request_limit:raise ConfigError('资源接口请求超过预算')
+                if len(raw)>request_limit:raise ConfigError('Resource interface request exceeds the budget')
                 reply={'ok':True,'result':callback(json.loads(raw))}
             except Exception as error:
-                reply={'ok':False,'error':str(error) if isinstance(error,ConfigError) else '资源接口未完成：'+type(error).__name__}
+                reply={'ok':False,'error':str(error) if isinstance(error,ConfigError) else 'Resource interface did not complete: '+type(error).__name__}
             data=json.dumps(reply,ensure_ascii=False,allow_nan=False).encode()+b'\n'
             if len(data)>response_limit:data=b'{"ok":false,"error":"RPC response exceeds budget"}\n'
             try:self.wfile.write(data)
@@ -40,11 +40,11 @@ def endpoint(callback, *, prefix, request_limit, response_limit, timeout, on_clo
 
 def call(path, value, *, request_limit, response_limit, timeout):
     data=json.dumps(value,ensure_ascii=False,allow_nan=False).encode()+b'\n'
-    if len(data)>request_limit:raise ConfigError('资源接口请求超过预算')
+    if len(data)>request_limit:raise ConfigError('Resource interface request exceeds the budget')
     with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as client:
         client.settimeout(timeout);client.connect(str(path));client.sendall(data)
         with client.makefile('rb') as stream:raw=stream.readline(response_limit+1)
-    if len(raw)>response_limit:raise ConfigError('资源接口响应超过预算')
+    if len(raw)>response_limit:raise ConfigError('Resource interface response exceeds the budget')
     value=json.loads(raw)
-    if not value.get('ok'):raise ConfigError(value.get('error','资源接口没有返回成功'))
+    if not value.get('ok'):raise ConfigError(value.get('error','Resource interface did not return success'))
     return value['result']

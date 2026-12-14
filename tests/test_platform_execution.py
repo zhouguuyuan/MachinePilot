@@ -36,7 +36,7 @@ def test_worker_real_organize_and_no_host_secret_visibility(tmp_path):
     try:
         proposal=executor.plan('fixture')
         assert proposal.status=='ready'
-        assert (root/'a.pdf').exists()  # plan 不移动
+        assert (root/'a.pdf').exists()  # Planning does not move files
         run=executor.submit('fixture',plan=proposal.model_dump())
         result=wait(layout,run['run_id'])
         assert result['status']=='success',result

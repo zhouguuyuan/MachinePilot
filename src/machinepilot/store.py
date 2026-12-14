@@ -1,4 +1,4 @@
-"""SQLite 只存运行事实；flock 是首版单写并发上限。"""
+"""SQLite stores run facts only; flock enforces the initial single-writer concurrency limit."""
 import contextlib
 import fcntl
 import json
@@ -23,7 +23,7 @@ def write_lock(state_dir):
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
-            raise BusyError("已有写任务运行；本次跳过，可稍后重试") from error
+            raise BusyError("A write task is running; skip this attempt and retry later") from error
         yield
     finally:
         os.close(fd)

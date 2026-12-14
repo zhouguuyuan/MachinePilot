@@ -1,10 +1,10 @@
 [plugin]
 id = "smart-organizer"
-name = "文件整理"
+name = "File organization"
 version = "0.3.0"
 api_version = 1
 entrypoint = "plugin.py"
-description = "按规则分类、无覆盖移动及操作撤销"
+description = "Rule-based classification, non-overwriting moves, and undo"
 resource_types = ["directory"]
 permissions = ["write", "read_content", "ai"]
 dependencies = []

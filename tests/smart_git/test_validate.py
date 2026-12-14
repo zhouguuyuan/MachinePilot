@@ -1,4 +1,4 @@
-"""真实 bwrap 边界测试；不读取真实秘密，不访问外部网络。"""
+"""Actual bwrap boundary tests without real secrets or external network access."""
 import importlib.util
 import os
 import socket
@@ -48,7 +48,7 @@ class ValidateTests(unittest.TestCase):
         listener.listen(5)
         port = listener.getsockname()[1]
         with socket.create_connection(("127.0.0.1", port), timeout=1):
-            pass  # 对照：宿主端口确实可连接，不能用不存在的服务假证隔离。
+            pass  # Control: the host port must actually accept connections; nonexistent services cannot prove isolation.
         code = f"""
 import os, pathlib, socket
 assert not pathlib.Path({str(outside)!r}).exists()
@@ -110,7 +110,7 @@ else:
     def test_outside_workspace_or_private_mount_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "owned"):
             validation.run(self.root, {"commands": []}, self.logs, owned_root=self.owned)
-        with self.assertRaisesRegex(ValueError, "私有"):
+        with self.assertRaisesRegex(ValueError, "private"):
             validation.sandbox_argv(self.cwd, ["true"], [{"source": str(Path.home()), "target": "/opt/leak"}])
 
     def test_explicit_test_files_and_no_parallel_or_directory_sweep(self):

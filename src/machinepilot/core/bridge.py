@@ -1,4 +1,4 @@
-"""现役引擎的薄适配：读取原策略；执行仍通过 mach 的正式受限入口。"""
+"""Thin adapter for existing engines: read original policies and execute only through canonical restricted mach entry points."""
 import json
 from pathlib import Path
 
@@ -32,7 +32,7 @@ class EngineBridge:
         return views
 
     def _git_latest(self, target):
-        # target 只能来自已登记策略，不接受任意请求路径。
+        # Targets must come from registered policies, never arbitrary request paths.
         root = self.layout.git_state / 'repos' / target
         result = {}
         for name in ('remote-scan.json', 'local-scan.json', 'local-maintenance.json', 'local-permission-block.json'):
@@ -45,7 +45,7 @@ class EngineBridge:
         for resource in self.resources():
             if resource['id'] == resource_id:
                 return resource
-        raise ConfigError('未找到现役引擎资源')
+        raise ConfigError('Existing engine resource not found')
 
     def invoke(self, family, arguments, *, cancel_event=None, timeout=1900, input_text=''):
         result = run_process(launch_argv(family, *arguments, home=self.layout.paths.home),
@@ -71,27 +71,27 @@ class EngineBridge:
         result = self.invoke(family, args)
         return {'resource_id': resource_id, 'plugin': resource['plugin'], 'action': 'operate',
                 'configuration': resource['policy'], 'status': 'ready' if result['status'] == 'success' else 'blocked',
-                'actions': [], 'warnings': [] if result['status'] == 'success' else ['现役引擎预览未通过'],
+                'actions': [], 'warnings': [] if result['status'] == 'success' else ['Existing engine preview failed'],
                 'snapshot': result, 'required_permissions': ['existing-engine-policy']}
 
     def execute(self, resource_id, configuration, cancel_event):
         resource = self.get(resource_id)
         if resource['policy'] != configuration:
-            raise ConfigError('现役引擎策略已变化，请重新预览')
+            raise ConfigError('Existing engine policy changed; preview again')
         if not resource['enabled']:
-            raise ConfigError('现役引擎资源尚未启用或已暂停')
+            raise ConfigError('Existing engine resource is disabled or paused')
         family, target = resource_id.split(':', 1)
         args = ['request', target, '--apply'] if family == 'clean' else ['run', '--repo', target]
         result = self.invoke(family, args, cancel_event=cancel_event)
-        # systemd/发布的副作用不能因调用进程退出而宣称全部已取消。
-        result['cancellation_boundary'] = '取消调用等待不撤销已交给 systemd 或外部发布方的动作；最终状态以领域引擎为准'
+        # Calling-process exit does not prove cancellation of systemd or publication side effects.
+        result['cancellation_boundary'] = 'Cancelling the wait does not undo actions handed to systemd or external publishers; the domain engine owns final state'
         return result
 
     def clean_enabled(self, resource_id, enabled):
         self.get(resource_id)
         family, target = resource_id.split(':', 1)
         if family != 'clean':
-            raise ConfigError('Git 保留逐仓库原授权；使用 Git 引擎暂停/恢复，不隐式更改仓库 mode')
+            raise ConfigError('Git retains per-repository authorization; pause or resume through its engine without implicit mode changes')
         return self.invoke('clean', ['enable', target] + ([] if enabled else ['--off']))
 
     def activity(self):

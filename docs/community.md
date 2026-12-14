@@ -26,8 +26,6 @@ Start with temporary resources. Never attach private policies, filesystem invent
 
 **English:** MachinePilot brings Linux cleanup, backups, host health, and other maintenance tools into one local resource-based workspace. Preview a plan, authorize the resource, and inspect the result through the shared CLI and Web console. The first read-only health example runs without AI credentials.
 
-**中文：** MachinePilot 让日常 Linux 维护有计划、有授权、有记录。清理、备份、健康与服务等工具共享本机工作台；先预览，再执行。第一次体验从只读健康检查开始，无需模型密钥。
-
 These are future publishing drafts. Identify yourself as a project contributor, follow each venue's current rules, and do not organize voting or imply a community endorsement.
 
 ## A practical first month

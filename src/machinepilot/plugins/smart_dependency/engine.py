@@ -1,4 +1,4 @@
-"""只读盘点；更新在独立副本中验证，只应用受控声明/锁文件。"""
+"""Read-only inventory; verify updates in an independent copy and apply only controlled manifests and lockfiles."""
 import json
 import os
 from pathlib import Path
@@ -31,34 +31,34 @@ def discover(resource,context):
     if manager=='cli':
         executable=resource.policy.get('executable','')
         if executable not in CLI or resource.policy.get('version_args',['--version']) not in (['--version'],['version']):
-            raise ConfigError('CLI 盘点只接受已支持工具的 version/--version，不执行任意命令')
+            raise ConfigError('CLI inventory accepts only version/--version for supported tools, never arbitrary commands')
         result=context.command([executable,*resource.policy.get('version_args',['--version'])],timeout=15)
         return {'manager':manager,'status':'complete' if result['returncode']==0 else 'unknown','version':result['stdout'].strip(),'updates':'not_checked'}
     if manager=='apt':
         result=context.command(['apt','list','--upgradable'],timeout=30)
         return {'manager':'apt','status':'complete' if result['returncode']==0 else 'unknown','upgradable':result['stdout'],'applied':False,'source':'local apt cache'}
     context.need('read_content')
-    if root is None:raise ConfigError('项目依赖盘点需要已登记项目根')
+    if root is None:raise ConfigError('Project dependency inventory requires a registered project root')
     files={}
     for name in FILES[manager]:
         path=root/name
         if path.is_file() and not path.is_symlink():
-            if path.stat().st_size>2*1024*1024:raise ConfigError('依赖文件超过预算')
+            if path.stat().st_size>2*1024*1024:raise ConfigError('Dependency file exceeds the budget')
             files[name]={'identity':identity(path.stat()),'text':path.read_text()}
-    if not files:raise ConfigError('未找到对应管理器的项目声明/锁文件')
+    if not files:raise ConfigError('No project manifest or lockfile found for this manager')
     head=None
     if (root/'.git').exists():
         git=context.command(['git','-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',str(root),'rev-parse','--verify','HEAD'],timeout=15)
-        if git['returncode']:raise ConfigError('无法核实项目 HEAD，不进行依赖写回')
+        if git['returncode']:raise ConfigError('Cannot verify project HEAD; dependency write-back refused')
         head=git['stdout'].strip()
-    result={'manager':manager,'status':'complete','files':files,'head':head,'updates':'not_checked','reason':'未授权网络时仅展示本地声明'}
+    result={'manager':manager,'status':'complete','files':files,'head':head,'updates':'not_checked','reason':'Without network authorization, show local manifests only'}
     if resource.permissions.network:
         if manager=='npm':
             checked=context.command(['npm','outdated','--json','--prefix',str(root)],timeout=45,env=_environment(resource,context))
         else:
             python=root/'.venv/bin/python'
             if not python.is_file():
-                result['updates']='unavailable';result['reason']='未找到项目 Python 环境；不读取全局环境代替';return result
+                result['updates']='unavailable';result['reason']='Project Python environment not found; do not substitute the global environment';return result
             checked=context.command(['uv','pip','list','--outdated','--format','json','--python',str(python)],timeout=45,env=_environment(resource,context))
         try:
             result['updates']=json.loads(checked['stdout']) if checked['stdout'].strip() and checked['returncode'] in ({0,1} if manager=='npm' else {0}) else 'unknown'
@@ -71,10 +71,10 @@ def plan(resource,context,action='operate'):
     targets=resource.policy.get('target_versions',{})
     for name,version in targets.items():
         if not re.fullmatch(r'(?:@[A-Za-z0-9_.-]+/)?[A-Za-z0-9][A-Za-z0-9_.-]*',name) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.+!-]*',version):
-            raise ConfigError('更新目标必须为明确的包名与固定版本，不接受命令选项或路径')
+            raise ConfigError('Update targets must be explicit package names and pinned versions, not command options or paths')
     unsupported=snapshot['manager'] in {'apt','cli'} and bool(targets)
-    warnings=['系统包/CLI 更新需要独立安装者契约；本插件不隐式提权或替换正在运行的工具'] if unsupported else []
-    if targets and not resource.policy.get('validation_commands'):warnings.append('更新需要至少一条已登记验证命令')
+    warnings=['System-package and CLI updates require a separate installer contract; this plugin never elevates privileges implicitly or replaces running tools'] if unsupported else []
+    if targets and not resource.policy.get('validation_commands'):warnings.append('Updates require at least one registered validation command')
     return ActionPlan(resource_id=resource.id,plugin=resource.plugin,action=action,configuration=resource.model_dump(mode='json'),snapshot=snapshot,
         actions=[{'type':'isolated-update','targets':targets}] if targets else [],required_permissions=['dependency_update'] if targets else [],
         warnings=warnings,status='blocked' if warnings else ('ready' if targets else 'unchanged'))
@@ -88,7 +88,7 @@ def _copy(source,target,budget,*,max_entries=20000,scan_seconds=10):
         with os.scandir(parent) as entries:
             for entry in entries:
                 examined+=1
-                if examined>max_entries or time.monotonic()>deadline:raise ConfigError('隔离项目副本目录项/时间超预算；没有修改原项目')
+                if examined>max_entries or time.monotonic()>deadline:raise ConfigError('Isolated project copy exceeds entry/time budgets; original project unchanged')
                 path=Path(entry.path);relative=path.relative_to(source)
                 if entry.name in excluded or entry.is_symlink() or protected(str(relative)):continue
                 info=entry.stat(follow_symlinks=False)
@@ -98,28 +98,28 @@ def _copy(source,target,budget,*,max_entries=20000,scan_seconds=10):
                 with directory(path.parent) as descriptor:
                     fd=os.open(path.name,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=descriptor)
                 with os.fdopen(fd,'rb') as original,destination.open('xb') as copied:
-                    if os.fstat(original.fileno()).st_nlink!=1 or identity(os.fstat(original.fileno()))!=identity(info):raise ConfigError('复制前源文件变化，保留原项目')
+                    if os.fstat(original.fileno()).st_nlink!=1 or identity(os.fstat(original.fileno()))!=identity(info):raise ConfigError('Source changed before copying; original project preserved')
                     while chunk:=original.read(min(1048576,max(1,budget-total+1))):
                         total+=len(chunk)
-                        if total>budget or time.monotonic()>deadline:raise ConfigError('隔离项目副本字节/时间超预算；没有修改原项目')
+                        if total>budget or time.monotonic()>deadline:raise ConfigError('Isolated project copy exceeds byte/time budgets; original project unchanged')
                         copied.write(chunk)
-                    if identity(os.fstat(original.fileno()))!=identity(info):raise ConfigError('复制期间源文件变化，保留原项目')
+                    if identity(os.fstat(original.fileno()))!=identity(info):raise ConfigError('Source changed while copying; original project preserved')
                 destination.chmod(stat.S_IMODE(info.st_mode)&0o777)
                 os.utime(destination,ns=(info.st_atime_ns,info.st_mtime_ns))
 
 
 def execute(resource,proposal,context):
-    if not proposal.actions:return ExecutionResult(status='success',message='只读依赖盘点完成',data=proposal.snapshot)
+    if not proposal.actions:return ExecutionResult(status='success',message='Read-only dependency inventory complete',data=proposal.snapshot)
     context.need('dependency_update')
     root=context.path(resource.path,write=True)
     manager=resource.policy.get('manager','uv')
-    if manager not in FILES:raise ConfigError('此管理器没有已授权的隔离更新适配')
-    if not resource.policy.get('validation_commands'):raise ConfigError('没有登记验证命令')
+    if manager not in FILES:raise ConfigError('No authorized isolated-update adapter exists for this manager')
+    if not resource.policy.get('validation_commands'):raise ConfigError('No registered validation commands')
     target_versions=proposal.actions[0]['targets']
     before=proposal.snapshot['files']
     for name,saved in before.items():
         path=root/name
-        if path.is_symlink() or identity(path.stat())!=saved['identity'] or path.read_text()!=saved['text']:raise ConfigError('源声明/锁文件已变化，旧更新计划失效')
+        if path.is_symlink() or identity(path.stat())!=saved['identity'] or path.read_text()!=saved['text']:raise ConfigError('Source manifest or lockfile changed; old update plan invalidated')
     parent=context.state.state/'updates';parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=parent,prefix='candidate-') as temporary:
         candidate=Path(temporary)
@@ -146,28 +146,28 @@ def execute(resource,proposal,context):
         logs=[]
         environment=_environment(resource,context)
         for argv in [*commands,*resource.policy['validation_commands']]:
-            if not isinstance(argv,list) or not argv or any(not isinstance(arg,str) for arg in argv):raise ConfigError('验证命令必须为 argv 数组，不接受隐式 shell')
+            if not isinstance(argv,list) or not argv or any(not isinstance(arg,str) for arg in argv):raise ConfigError('Validation commands must be argv arrays, never implicit shell commands')
             argv=[str(candidate/'.venv/bin/python') if value=='{python}' else value for value in argv]
             result=context.command(argv,cwd=candidate,env=environment,timeout=resource.policy.get('timeout_seconds',600))
             logs.append({'argv':argv,'returncode':result['returncode'],'stdout':result['stdout'][-8000:],'stderr':result['stderr'][-4000:]})
             if result['returncode']:
-                return ExecutionResult(status='failed',message='隔离更新/验证失败；原项目未修改',data={'steps':logs})
+                return ExecutionResult(status='failed',message='Isolated update or validation failed; original project unchanged',data={'steps':logs})
         changes=[]
         for name in FILES[manager]:
             output=candidate/name
             if output.is_file():
-                if output.is_symlink() or output.stat().st_size>2*1024*1024:raise ConfigError('生成的依赖文件不可信/超预算')
+                if output.is_symlink() or output.stat().st_size>2*1024*1024:raise ConfigError('Generated dependency file is untrusted or exceeds the budget')
                 text=output.read_text()
                 if name not in before or text!=before[name]['text']:changes.append((name,text))
         if proposal.snapshot.get('head'):
             current=context.command(['git','-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',str(root),'rev-parse','--verify','HEAD'],timeout=15)
             if current['returncode'] or current['stdout'].strip()!=proposal.snapshot['head']:
-                raise ConfigError('验证期间源 HEAD 已变化；不写回旧依赖结果')
-        # 只允许原注册的声明/锁文件写回；每项先保存回退内容并复核输入。
+                raise ConfigError('Source HEAD changed during validation; stale dependency write-back refused')
+        # Write back only originally registered manifests/lockfiles; save rollback content and recheck input for each item first.
         for name,text in changes:
             path=root/name
-            if name in before and (identity(path.stat())!=before[name]['identity'] or path.read_text()!=before[name]['text']):raise ConfigError('验证期间原声明变化；不覆盖并行工作')
-            if name not in before and path.exists():raise ConfigError('验证期间出现新的锁文件，不覆盖')
+            if name in before and (identity(path.stat())!=before[name]['identity'] or path.read_text()!=before[name]['text']):raise ConfigError('Original manifest changed during validation; do not overwrite concurrent work')
+            if name not in before and path.exists():raise ConfigError('A new lockfile appeared during validation; no overwrite')
         context.state.set('dependency-undo:'+context.run_id,{'files':before,'applied':{name:text for name,text in changes}})
         applied=[]
         try:
@@ -176,18 +176,18 @@ def execute(resource,proposal,context):
                 replace_checked(root,name,text,before.get(name),run_id=context.run_id)
                 applied.append(name)
         except OSError as error:
-            return ExecutionResult(status='partial',message='部分依赖文件已写回；可按本次记录撤销，不自动重放',data={'applied':applied,'error':str(error),'steps':logs},undo_available=bool(applied))
-        return ExecutionResult(status='success',message='隔离验证通过，声明/锁文件已应用；未自动替换原运行环境',data={'applied':applied,'steps':logs},undo_available=bool(applied))
+            return ExecutionResult(status='partial',message='Some dependency files were applied; undo from this run record without automatic replay',data={'applied':applied,'error':str(error),'steps':logs},undo_available=bool(applied))
+        return ExecutionResult(status='success',message='Isolated validation passed and manifests/lockfiles were applied; original runtime environment not replaced automatically',data={'applied':applied,'steps':logs},undo_available=bool(applied))
 
 
 def undo(resource,source_run,context):
     context.need('dependency_update')
     saved=context.state.get('dependency-undo:'+source_run)
-    if not saved:raise ConfigError('没有更新撤销记录')
+    if not saved:raise ConfigError('No update undo record exists')
     root=context.path(resource.path,write=True)
     for name,applied in saved['applied'].items():
         path=root/name
-        if path.is_symlink() or not path.is_file() or path.read_text()!=applied:raise ConfigError('依赖文件已有后续工作，不覆盖撤销')
+        if path.is_symlink() or not path.is_file() or path.read_text()!=applied:raise ConfigError('Dependency file has subsequent changes; undo will not overwrite them')
     for name in saved['applied']:
         path=root/name
         if name in saved['files']:
@@ -195,7 +195,7 @@ def undo(resource,source_run,context):
             from machinepilot.core.files import replace_checked
             replace_checked(root,name,original,{'identity':identity(path.stat())},run_id=context.run_id)
         else:
-            # 新生成锁文件也先移入当前撤销记录，不直接 unlink 并行工作对象。
+            # Move newly generated lockfiles into the current undo record first; never unlink concurrent work directly.
             from machinepilot.plugins.smart_organizer.engine import _mkdir
             backup=Path('.machinepilot-updates')/context.run_id
             _mkdir(root,backup)
@@ -205,6 +205,6 @@ def undo(resource,source_run,context):
                 if identity(os.stat(name,dir_fd=target_fd,follow_symlinks=False))!=before:
                     try:_rename_no_replace(name,name,target_fd,source_fd)
                     except OSError:pass
-                    raise ConfigError('撤销期间锁文件变化，保留恢复对象')
+                    raise ConfigError('Lockfile changed during undo; preserve the recovery object')
                 _fsync(source_fd,target_fd)
-    return ExecutionResult(status='success',message='依赖声明已恢复；没有回滚其他源代码')
+    return ExecutionResult(status='success',message='Dependency manifests restored; other source code was not rolled back')

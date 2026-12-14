@@ -254,7 +254,7 @@ def run(req):
     prompt = req.prompt
     if local.enabled():
         if fallback:
-            req.log.write_text("RESULT: failed 本机模式不允许备用模型重放\n")
+            req.log.write_text("RESULT: failed Local mode forbids replay through fallback models\n")
             return Run(1, "RESULT: failed fallback disabled", "", usage({}), "fallback disabled", no_result_line=True)
         settings = local.settings(req, settings)
         env = local.worker_env(env)
@@ -265,7 +265,7 @@ def run(req):
                 files.append(local.review_diff(req))
             available = [str(path) for path in files if path.is_file()]
             if available:
-                prompt = "先用 Read 读取宿主提供的适用指令与维护边界，不搜索工作区父目录：" + ", ".join(available) + "\n\n" + prompt
+                prompt = "First use Read on the host-supplied applicable instructions and maintenance boundaries; do not search workspace ancestors: " + ", ".join(available) + "\n\n" + prompt
         tools = "Read,Glob,Grep,Write" if req.readonly or req.role == "scan" else "Read,Glob,Grep,Write,Edit,Bash"
         limits = ["--restricted", "--strict-mcp-config", "--tools", tools,
                   "--max-turns", "24", "--add-dir", str(req.scratch)]
@@ -302,7 +302,7 @@ def run(req):
     denial = None
     if local.enabled():
         local.record_cost(result)
-        # CLI 的 sandbox 初始化失败不一定进入 permission_denials；读取真实错误事件。
+        # CLI sandbox initialization failures may omit permission_denials; inspect actual error events.
         sandbox_denied = any(
             part.get("type") == "tool_result" and part.get("is_error")
             and "apply-seccomp: write /proc/self/setgroups" in _result_text(part.get("content"))
@@ -314,12 +314,12 @@ def run(req):
             reason = "sandbox_initialization_denied" if sandbox_denied else "permission_denied"
             local.freeze_permissions(req, reason=reason)
             rc = 1
-            outcome = f"RESULT: blocked permission_denied ({reason})；停止该任务，不自动重放"
+            outcome = f"RESULT: blocked permission_denied ({reason}); stop this task without automatic replay"
         elif rc == 0 and (not result or result.get("is_error") or result.get("subtype") != "success" or no_result
                           or outcome.startswith(("RESULT: blocked", "RESULT: failed"))):
             rc = 1
-            outcome = "RESULT: failed 本机运行未成功完成"
-        # 权限拒绝属于最终失败，不进入上游的 denial retry。
+            outcome = "RESULT: failed Local execution did not complete successfully"
+        # Permission denial is terminal failure; never enter upstream denial retry.
     elif rc == 0 and outcome.startswith(("RESULT: blocked", "RESULT: failed")):
         denial = form_denials(text, result) or None
     return Run(rc, outcome or f"RESULT: failed rc={rc} (log {req.log})", final, used,

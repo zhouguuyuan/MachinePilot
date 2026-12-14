@@ -25,14 +25,14 @@ def provider(kind='openai-compatible',tool_path=None,output=None):
         def do_POST(self):
             value=json.loads(self.rfile.read(int(self.headers['Content-Length'])));calls.append(value)
             if kind=='anthropic':
-                text=json.dumps({'summary':'SDK stream 完成'})
+                text=json.dumps({'summary':'SDK stream completed'})
                 start={'id':'msg_fixture','type':'message','role':'assistant','content':[],'model':'fixture-served','stop_reason':None,'stop_sequence':None,'usage':{'input_tokens':4,'output_tokens':0}}
                 frames=[('message_start',{'type':'message_start','message':start}),('content_block_start',{'type':'content_block_start','index':0,'content_block':{'type':'text','text':''}}),('content_block_delta',{'type':'content_block_delta','index':0,'delta':{'type':'text_delta','text':text}}),('content_block_stop',{'type':'content_block_stop','index':0}),('message_delta',{'type':'message_delta','delta':{'stop_reason':'end_turn','stop_sequence':None},'usage':{'output_tokens':8}}),('message_stop',{'type':'message_stop'})]
                 raw=''.join('event: '+name+'\ndata: '+json.dumps(data)+'\n\n' for name,data in frames).encode();content_type='text/event-stream'
             elif kind=='ollama':
-                raw=json.dumps({'model':'local-fixture','done':True,'done_reason':'stop','message':{'role':'assistant','content':'{"summary":"本地完成"}'},'eval_count':8,'prompt_eval_count':5}).encode();content_type='application/json'
+                raw=json.dumps({'model':'local-fixture','done':True,'done_reason':'stop','message':{'role':'assistant','content':'{"summary":"Local completion"}'},'eval_count':8,'prompt_eval_count':5}).encode();content_type='application/json'
             else:
-                message={'role':'assistant','content':json.dumps(output if output is not None else {'summary':'完成'})};reason='stop'
+                message={'role':'assistant','content':json.dumps(output if output is not None else {'summary':'Completed'})};reason='stop'
                 if tool_path and len(calls)==1:
                     message={'role':'assistant','content':None,'tool_calls':[{'id':'fixture_call','type':'function','function':{'name':'read_file','arguments':json.dumps({'path':str(tool_path)})}}]};reason='tool_calls'
                 raw=json.dumps({'id':'fixture','object':'chat.completion','created':0,'model':'fixture-served','choices':[{'index':0,'finish_reason':reason,'message':message}],'usage':{'prompt_tokens':10,'completion_tokens':10,'total_tokens':20}}).encode();content_type='application/json'
@@ -46,7 +46,7 @@ def provider(kind='openai-compatible',tool_path=None,output=None):
 def test_real_sdk_or_local_protocol_without_paid_model(tmp_path,monkeypatch,kind):
     monkeypatch.setenv('MACH_FIXTURE_KEY','fixture-only-not-a-real-key')
     with provider(kind) as (spec,calls):
-        result=invoke({'kind':'microagent','provider':'fixture'},AgentRequest(task='测试',output_schema=SCHEMA),{'fixture':spec},tmp_path/'runtime')
+        result=invoke({'kind':'microagent','provider':'fixture'},AgentRequest(task='Test',output_schema=SCHEMA),{'fixture':spec},tmp_path/'runtime')
     assert result.status=='success',result
     assert len(calls)==1 and result.usage['complete'] is True
     assert result.cost_usd is None
@@ -56,7 +56,7 @@ def test_real_sdk_or_local_protocol_without_paid_model(tmp_path,monkeypatch,kind
 def test_multi_turn_readonly_tools_and_unauthorized_path_stop(tmp_path,monkeypatch):
     monkeypatch.setenv('MACH_FIXTURE_KEY','fixture')
     root=tmp_path/'resource';root.mkdir();file=root/'note.txt';file.write_text('fixture content')
-    request=AgentRequest(task='读取登记文本',output_schema=SCHEMA,allowed_tools=['read_file'],read_paths=[str(root)],allow_content=True)
+    request=AgentRequest(task='Read registered text',output_schema=SCHEMA,allowed_tools=['read_file'],read_paths=[str(root)],allow_content=True)
     with provider(tool_path=file) as (spec,calls):
         result=invoke({'kind':'microagent','provider':'fixture'},request,{'fixture':spec},tmp_path/'agent')
     assert result.status=='success' and len(calls)==2,result
@@ -64,7 +64,7 @@ def test_multi_turn_readonly_tools_and_unauthorized_path_stop(tmp_path,monkeypat
     outside=tmp_path/'private.txt';outside.write_text('not authorized')
     with provider(tool_path=outside) as (spec,calls):
         denied=invoke({'kind':'microagent','provider':'fixture'},request,{'fixture':spec},tmp_path/'denied')
-    assert denied.status=='blocked' and len(calls)==1 and '超出' in denied.error
+    assert denied.status=='blocked' and len(calls)==1 and 'exceeds' in denied.error
 
 
 def test_tools_symlink_secret_content_permission_and_budget(tmp_path):
@@ -105,7 +105,7 @@ def test_cli_protocol_completion_and_readonly_contract(tmp_path,monkeypatch,kind
 @pytest.mark.parametrize('kind',['claude','codex','opencode','external'])
 def test_harness_never_silently_ignores_platform_provider(kind):
     from machinepilot.runtime_providers.configuration import validate
-    with pytest.raises(ConfigError,match='不消费平台 provider'):
+    with pytest.raises(ConfigError,match='does not consume platform providers'):
         validate({'providers':{'chosen':{'kind':'ollama','model':'fixture'}},'runtimes':{'fixture':{'kind':kind,'provider':'chosen','argv':['fixture'] if kind=='external' else []}}})
 
 
@@ -113,7 +113,7 @@ def test_external_receives_selected_model_without_inventing_served_model(tmp_pat
     fake_cli(tmp_path,'external','request=json.load(sys.stdin);print(json.dumps({"output":{"summary":request["model"]}}))')
     result=invoke({'kind':'external','argv':[str(tmp_path/'external')],'model':'fixture-selected'},AgentRequest(task='fixture',output_schema=SCHEMA),{},tmp_path/'work')
     assert result.status=='success' and result.output['summary']=='fixture-selected',result
-    assert result.model is None  # 请求模型不是服务端实际返回的模型证据。
+    assert result.model is None  # A requested model is not evidence of the actual model returned by the server.
 
 
 def test_budget_exhaustion_does_not_execute_last_tool_or_switch_provider(tmp_path,monkeypatch):
@@ -122,4 +122,4 @@ def test_budget_exhaustion_does_not_execute_last_tool_or_switch_provider(tmp_pat
     request=AgentRequest(task='test',output_schema=SCHEMA,max_turns=1,allowed_tools=['read_file'],read_paths=[str(root)],allow_content=True)
     with provider(tool_path=path) as (spec,calls):
         result=invoke({'kind':'microagent','provider':'fixture'},request,{'fixture':spec},tmp_path/'work')
-    assert result.status=='blocked' and len(calls)==1 and '轮数' in result.error
+    assert result.status=='blocked' and len(calls)==1 and 'turn' in result.error

@@ -316,7 +316,7 @@ def spec_same_vendor(vendor):
     phase's route, models compared by models_distinct) or "" (never)."""
     adapter = agents.ADAPTERS.get(vendor)
     if local.enabled() and vendor == "claude" and adapter:
-        # 本机契约是独立新 CLI 会话；网关未提供 served model 时绝不伪称模型不同。
+        # Local execution uses independent fresh CLI sessions; never claim model diversity when the gateway supplies no served model.
         return "fresh-context"
     return getattr(adapter, "SPEC_SAME_VENDOR", "") if adapter else ""
 

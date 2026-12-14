@@ -1,1 +1,1 @@
-"""平台共享契约；业务含义属于插件。"""
+"""Shared platform contracts; plugins own business semantics."""

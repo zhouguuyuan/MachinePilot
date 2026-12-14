@@ -1,4 +1,4 @@
-"""只接受回环 Host/同源操作；无任意 shell、文件读取或隐式授权接口。"""
+"""Accept only loopback Hosts and same-origin operations; expose no arbitrary shell, file-read, or implicit-authorization interface."""
 import asyncio
 from contextlib import asynccontextmanager
 import json
@@ -42,21 +42,21 @@ class LocalBoundary:
         except ValueError:
             valid = False
         if not valid:
-            await JSONResponse({'error': '仅接受回环 Host'}, 403)(scope, receive, send)
+            await JSONResponse({'error': 'Only loopback Hosts are accepted'}, 403)(scope, receive, send)
             return
         origin = headers.get(b'origin')
         expected = scope.get('scheme', 'http') + '://' + host
         if origin is not None and origin != expected:
-            await JSONResponse({'error': '拒绝跨源请求'}, 403)(scope, receive, send)
+            await JSONResponse({'error': 'Cross-origin requests are rejected'}, 403)(scope, receive, send)
             return
         if scope['method'] not in {'GET', 'HEAD', 'OPTIONS'}:
             legacy=scope['path'] in {'/api/preview','/api/run','/api/toggle','/api/save','/api/enroll'}
             supplied = headers.get(b'x-mach-csrf', headers.get(b'x-tc-token','') if legacy else '')
             if legacy and headers.get(b'content-type','').split(';')[0]!='application/json':
-                await JSONResponse({'error':'Clean 兼容操作需要 JSON'},415)(scope,receive,send)
+                await JSONResponse({'error':'Clean compatibility operations require JSON'},415)(scope,receive,send)
                 return
             if origin != expected or not secrets.compare_digest(supplied, self.token):
-                await JSONResponse({'error': '操作需要同源页面的 CSRF 凭据'}, 403)(scope, receive, send)
+                await JSONResponse({'error': 'Operations require CSRF credentials from a same-origin page'}, 403)(scope, receive, send)
                 return
             chunks, size = [], 0
             while True:
@@ -66,7 +66,7 @@ class LocalBoundary:
                 body = message.get('body', b'')
                 size += len(body)
                 if size > 1024 * 1024:
-                    await JSONResponse({'error': '请求超过 1 MiB'}, 413)(scope, receive, send)
+                    await JSONResponse({'error': 'Request exceeds 1 MiB'}, 413)(scope, receive, send)
                     return
                 chunks.append(body)
                 if not message.get('more_body'):
@@ -140,7 +140,7 @@ class PluginAction(Model):
 class Settings(Model):
     theme: str
     notifications: bool
-    locale: str = 'zh-CN'
+    locale: str = 'en-US'
 
 
 def create_app(layout=None, *, application=None, start_scheduler=False, static_dir=None):
@@ -176,7 +176,7 @@ def create_app(layout=None, *, application=None, start_scheduler=False, static_d
     @app.exception_handler(ValidationError)
     @app.exception_handler(RequestValidationError)
     async def invalid(request, error):
-        return JSONResponse({'error': '参数不符合 Schema', 'details': str(error)}, 422)
+        return JSONResponse({'error': 'Parameters do not match the Schema', 'details': str(error)}, 422)
 
     @app.get('/api/session')
     def session():
@@ -221,7 +221,7 @@ def create_app(layout=None, *, application=None, start_scheduler=False, static_d
     @app.post('/api/resource/{resource_id:path}/save')
     def save_resource(resource_id: str, body: SaveResource):
         if body.resource.id != resource_id:
-            raise ConfigError('资源 id 不匹配')
+            raise ConfigError('Resource ID mismatch')
         return service.save(body.resource.model_dump(mode='json'), revision=body.revision)
 
     @app.post('/api/resource/{resource_id:path}/enabled')
@@ -240,7 +240,7 @@ def create_app(layout=None, *, application=None, start_scheduler=False, static_d
     def accept_structure(resource_id: str, body: AcceptStructure):
         resource = service.registry.get(resource_id)
         if resource.plugin != 'smart-clean':
-            raise ConfigError('此资源不支持清理目录结构批准')
+            raise ConfigError('This resource does not support cleanup directory-structure approval')
         result = service.executor.call(resource, 'accept-structure', directories=body.directories)
         with State(service.layout.paths.state) as state:
             state.set('preview:' + resource_id, None)
@@ -257,7 +257,7 @@ def create_app(layout=None, *, application=None, start_scheduler=False, static_d
     @app.post('/api/resource/{resource_id:path}/run')
     def run(resource_id: str, body: RunRequest):
         if body.plan is None and body.preview_id is None and body.source_run is None:
-            raise ConfigError('先取得并核对当前预览，再递交 preview_id；撤销需 source_run')
+            raise ConfigError('Obtain and review the current preview before submitting preview_id; undo requires source_run')
         return service.submit(resource_id, **body.model_dump())
 
     @app.get('/api/automations')
@@ -283,13 +283,13 @@ def create_app(layout=None, *, application=None, start_scheduler=False, static_d
     @app.post('/api/engines/git/{action}')
     def git_control(action: str):
         if action not in {'pause', 'resume'}:
-            raise ConfigError('仅支持现役 Git 引擎暂停/恢复')
+            raise ConfigError('Only pause/resume of the existing Git engine is supported')
         return service.bridge.invoke('git', [action])
 
     @app.get('/api/marketplace')
     def marketplace():
         index = Path(__file__).resolve().parents[1] / 'marketplace/index.json'
-        return read_json(index) if index.exists() else {'entries': [], 'public_registry': False, 'message': '可从明确的本地目录或 GitHub 固定版本安装；未连接公共市场'}
+        return read_json(index) if index.exists() else {'entries': [], 'public_registry': False, 'message': 'Install from an explicit local directory or pinned GitHub version; no public marketplace is connected'}
 
     @app.get('/api/packs/{plugin_id}')
     def pack(plugin_id: str):
@@ -372,9 +372,9 @@ def create_app(layout=None, *, application=None, start_scheduler=False, static_d
     @app.get('/{page:path}')
     def console(page: str):
         if page.startswith('api/'):
-            raise HTTPException(404, '接口不存在')
+            raise HTTPException(404, 'Endpoint not found')
         if not (root / 'index.html').is_file():
-            raise HTTPException(503, '控制台尚未构建；运行 frontend 的 npm run build')
+            raise HTTPException(503, 'Console is not built; run npm run build in frontend')
         return FileResponse(root / 'index.html')
 
     return app

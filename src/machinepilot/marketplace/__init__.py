@@ -1,1 +1,1 @@
-"""本地示例索引，不声称存在公共在线市场。"""
+"""Local example index; does not claim a public online marketplace."""

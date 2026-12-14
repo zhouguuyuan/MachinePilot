@@ -1,10 +1,10 @@
-# 成熟引擎、迁移与兼容入口
+# Established engines, migration, and compatibility
 
-[返回 README](../README.md) · [平台与 SDK](platform.md)
+[Project overview](../README.md) · [Platform and SDK](platform.md)
 
-这里面向已有 Clean/Git 部署或需要兼容接口的用户。新安装请先走 README 的只读健康示例，不需要先安装 T-C/T-G 或执行迁移。涉及删除、发布与部署的命令必须由相应资源授权。
+This guide is for existing Clean/Git deployments and compatibility consumers. New installations should start with the README's read-only health example, without T-C/T-G installation or migration. Deletion, publication, and deployment require the relevant resource authorization.
 
-## 完整 Clean
+## Complete Clean engine
 
 ```bash
 mach clean --help
@@ -14,34 +14,34 @@ mach clean schema
 mach clean preview POLICY_ID
 mach plan clean:POLICY_ID
 
-# 真实清理：仅对既有已启用策略执行；可能永久删除
+# Actual cleanup of an existing enabled policy; may permanently delete data.
 mach clean run POLICY_ID --apply
-# 等价统一路由
+# Equivalent unified route.
 mach run clean:POLICY_ID --apply
 
-# 探测只生成 disabled 提案；不隐式启用或调用模型
+# Discovery creates disabled proposals, without implicit enablement or model calls.
 mach clean enroll /exact/cache/path
 mach clean enroll /exact/cache/path --register
 mach clean enable POLICY_ID
 mach clean enable POLICY_ID --off
 ```
 
-`mach clean --help` 列出所有公开命令，包括 install/restore、dispatch、activity、refresh、serve 及系统维护命令。Web 默认位于 **http://127.0.0.1:8787/**，保留同源/token 防护；网页操作通过受限服务消费请求，不直接获得受管目录的写权限。timer 每分钟分派，到期规则使用同一登记表；预览不推迟真正清理时间。
+`mach clean --help` lists public commands, including install/restore, dispatch, activity, refresh, serve, and system maintenance. Web defaults to **http://127.0.0.1:8787/** with same-origin/token protection. Page actions submit requests to a restricted service; the Web process does not gain write access to managed directories. A timer dispatches each minute from the same registry; previews do not postpone actual cleanup due times.
 
-**完整 Clean 的会话、缓存及领域清理多数是永久删除。`mach clean restore` 恢复的是部署，不恢复已删文件。** 普通可恢复隔离请使用后面的普通资源接口。
+**Most complete-engine session, cache, and domain cleanup permanently deletes data. `mach clean restore` restores deployment, not deleted files.** Use the ordinary-resource interface below for recoverable quarantine.
 
-系统维护只从 MachinePilot 包中获取安装脚本，仍管理既有 root-owned `/usr/local/libexec/t-c-system`、`/etc/t-c`、`/var/lib/t-c` 和 `t-c-system.*`。兼容路径不是对旧源码的依赖。不要为了改名重新安装或重复首次回收。
+System maintenance installs its script only from the MachinePilot package and retains existing root-owned `/usr/local/libexec/t-c-system`, `/etc/t-c`, `/var/lib/t-c`, and `t-c-system.*` facilities. These compatibility paths are not old-source dependencies. Do not reinstall or repeat initial reclamation merely to rename them.
 
 ```bash
-# 仅首次安装、且确实授权一次性回收时使用
+# Initial installation only, with explicit authorization for one-time reclamation.
 mach clean system-install
-# 首次回收已经发生后：仅修复读取权限/盘点，不重复回收
+# After initial reclamation: repair read permissions/inventory only, never repeat it.
 mach clean system-finish
 ```
 
-安装标记存在不等于本次回收成功或 timer 正在运行；标记不可读时保持 unverified。管理员认证必须在真实终端完成，不能把密码交给模型。
+An installation marker proves neither current reclamation success nor a running timer. Unreadable markers remain unverified. Administrator authentication belongs in a real terminal; never provide passwords to a model. Upgrade recognition accepts both the original installed-program marker and the English header while retaining root ownership, regular-file, and write-permission checks.
 
-## 完整 Git
+## Complete Git engine
 
 ```bash
 mach git --help
@@ -53,46 +53,46 @@ mach plan git:owner/repo
 mach git pause
 mach git resume
 
-# 会按逐仓策略调用真实模型，maintain 可能创建/合并 PR
+# Uses real models under per-repository policy; maintain may create/merge PRs.
 mach git run --repo owner/repo
-# 等价明确执行路由
+# Equivalent explicit execution route.
 mach run git:owner/repo --apply
 ```
 
-`init`、`discover`、`doctor`、`verify` 等原公开功能也在 `mach git` 下。`config-refresh` 只从已有 policy 生成 TOML 和验证 hook，不做发现或重建授权。不要用 `init` 代替迁移。
+Original public commands such as init, discover, doctor, and verify are under `mach git`. `config-refresh` generates TOML and verification hooks from existing policy only; it neither discovers repositories nor recreates authorization. Never substitute init for migration.
 
-策略真源是 `git/policy.json`；生成的 `baton.toml`、`publish-baton.toml` 和 `verify/*.sh` 不应手工维护。验证 hook 进入 `mach git verify`，受管 clone/worktree、默认分支、允许路径、publisher、CI 和部署 SHA 校验沿用成熟状态机。默认 native Bash sandbox 与显式逐仓 opt-out 保持不变。权限拒绝保持冻结，不自动重试或切换提供方。
+`git/policy.json` is authoritative. Generated `baton.toml`, `publish-baton.toml`, and `verify/*.sh` should not be edited manually. Verification hooks enter `mach git verify`; managed clones/worktrees, default branches, allowed paths, publisher, CI, and deployment SHA checks retain the established state machine. The default native Bash sandbox and explicit per-repository opt-out remain unchanged. Permission denials freeze tasks without automatic retry or provider switching.
 
-`run --dry-run` 只证明配置能被真实引擎读取并列出计划，不证明修复、CI、合并或生产部署成功。真实服务调度也不等于业务接受。
+A dry run proves only that the real engine consumes configuration and lists plans. It does not prove repairs, CI, merges, or production deployment. Service scheduling is not business-outcome acceptance either.
 
-## 配置与状态
+## Configuration and state
 
-| 内容 | 默认位置 |
+| Content | Default location |
 | --- | --- |
-| 新平台资源 / Runtime / provider | `~/.config/machinepilot/resources/*.yaml`、`runtimes.yaml` |
-| 扩展安装 / 启用状态 | `~/.local/share/machinepilot/extensions/`、`~/.config/machinepilot/extensions.json` |
-| 平台队列 / 历史 / 指标 | `~/.local/state/machinepilot/runs.sqlite3` |
-| 每资源私有状态 / 撤销日志 | `~/.local/state/machinepilot/resources/RESOURCE_ID/` |
-| v0.1 兼容隔离/简化审查资源 | `~/.config/machinepilot/registry.json` |
-| 完整 Clean 唯一策略源 | `~/.config/machinepilot/clean/registry.json` |
-| 完整 Git 唯一策略源 | `~/.config/machinepilot/git/policy.json` |
-| Clean 状态 | `~/.local/state/machinepilot/clean/` |
-| Git 状态、任务、预算和工作树 | `~/.local/state/machinepilot/git/` |
-| Git 独立运行时 | `~/.local/share/machinepilot/runtimes/git/` |
-| 迁移/回退记录 | `~/.local/state/machinepilot/migration.json` |
+| Platform resources / Runtimes / providers | `~/.config/machinepilot/resources/*.yaml`, `runtimes.yaml` |
+| Extension installation / enablement | `~/.local/share/machinepilot/extensions/`, `~/.config/machinepilot/extensions.json` |
+| Platform queue / history / metrics | `~/.local/state/machinepilot/runs.sqlite3` |
+| Resource-private state / undo records | `~/.local/state/machinepilot/resources/RESOURCE_ID/` |
+| v0.1 quarantine / simplified-review resources | `~/.config/machinepilot/registry.json` |
+| Complete Clean policy source | `~/.config/machinepilot/clean/registry.json` |
+| Complete Git policy source | `~/.config/machinepilot/git/policy.json` |
+| Clean state | `~/.local/state/machinepilot/clean/` |
+| Git state, tasks, budgets, worktrees | `~/.local/state/machinepilot/git/` |
+| Independent Git runtime | `~/.local/share/machinepilot/runtimes/git/` |
+| Migration / rollback record | `~/.local/state/machinepilot/migration.json` |
 
-遵守 XDG_CONFIG_HOME / XDG_STATE_HOME / XDG_DATA_HOME。`--home DIR` 将配置、状态、运行时隔离到 `DIR/config`、`DIR/state`、`DIR/data`；供测试/演示使用。不要将私有配置、日志、凭据、clones 或模型认证提交到源码。
+XDG_CONFIG_HOME / XDG_STATE_HOME / XDG_DATA_HOME are respected. `--home DIR` isolates configuration, state, and runtimes into `DIR/config`, `DIR/state`, and `DIR/data` for tests/demos. Never commit private configuration, logs, credentials, clones, or model authentication to source.
 
 ```bash
 mach status
 mach resource list
 ```
 
-完整策略通过 `clean:ID`、`git:owner/repo` 派生资源视图，不再复制成另一份可编辑简化策略。已由完整插件管理的路径不能再次加入普通资源队列，也不能通过遗留资源启动第二条审查/清理调度。
+Complete policies derive resource views as `clean:ID` and `git:owner/repo`, not another editable simplified copy. Paths managed by complete plugins cannot join an ordinary-resource queue or acquire duplicate review/cleanup scheduling through legacy resources.
 
-## 从既有 T-C / T-G 完整迁移
+## Migrate an existing T-C / T-G deployment
 
-已有本机完整部署可执行下列命令；源码入口用 `python3 -I mach.py` 替代 `mach`：
+For complete existing local deployments, use the commands below. Source users can substitute `python3 -I mach.py` for `mach`.
 
 ```bash
 mach migrate preview --tc-root /path/to/T-C --tg-root /path/to/T-G
@@ -101,21 +101,21 @@ mach migrate status
 mach migrate rollback
 ```
 
-`preview` 不修改服务。`apply` 会真实切换：
+Preview changes no service. Apply performs a real switch:
 
-1. 检查目标冲突、原入口/单元归属和平台 Git 运行时，保存原调度与恢复所需内容。
-2. 停用旧 `t-c-cleanup.timer`、`git-steward.timer` 并停止旧 Web。活动业务/锁冲突则拒绝搬迁，不强杀可能正在发布的任务。
-3. 同盘 rename 策略/状态；保留到期、预算、冻结、issue/PR/部署意图。用 `git worktree repair` 修复受管指针，定向重定位活动 draft 字段，不改历史日志或幂等标记。
-4. 生成 Git 配置和新 `mach-clean-*` / `mach-git.*` 单元，校验语法；迁移原领域 GC helper 的精确命令和沙箱，保留 root 系统维护设施。
-5. 安装统一入口、检查只读 Web 与 Git dry-run；复制原 Git persistent timer 时间戳，按原启用状态恢复等价新调度，避免双调度。迁移本身不手动触发清理、模型、Push 或部署。
+1. Check target conflicts, original entry-point/unit ownership, and the platform Git runtime. Save original scheduling and recovery material.
+2. Disable old `t-c-cleanup.timer` and `git-steward.timer`, and stop old Web. Active work or lock conflicts prevent relocation; never force-kill potentially publishing tasks.
+3. Rename policy/state on the same filesystem, preserving due times, budgets, freezes, and issue/PR/deployment intent. Repair managed pointers with `git worktree repair` and relocate specific active draft fields, without rewriting historical logs or idempotency markers.
+4. Generate Git configuration and `mach-clean-*` / `mach-git.*` units, validate syntax, migrate exact domain-GC helper commands and sandboxes, and preserve root system-maintenance facilities.
+5. Install the unified entry point, check read-only Web and the Git dry run, copy the original Git persistent-timer timestamp, and restore equivalent scheduling according to original enablement. Migration itself never manually triggers cleanup, models, pushes, or deployment.
 
-自动迁移目前要求已有完整的 T-C timer/Web 和 T-G service/timer、默认用户 unit 目录、同盘状态。不同布局会明确阻断，不猜改。目标已存在时拒绝覆盖。隔离 `--home` 的 apply/rollback 必须另给 `--user-root`，避免误改真实用户服务。
+Automatic migration currently requires complete T-C timer/Web and T-G service/timer deployments, the default user-unit directory, and same-filesystem state. Different layouts block explicitly rather than being guessed. Existing targets are never overwritten. Isolated `--home` apply/rollback also requires explicit `--user-root` to avoid real user-service changes.
 
-失败会保留错误并尝试回退。`rollback` 不回滚业务提交、不重试部署、不抹掉任务；新业务仍在运行或入口/unit 归属改变时会拒绝破坏性回退，需等任务结束/核实后再执行。成功回退后允许重新 apply，旧失败记录另存。旧源码保留，但原配置/状态已搬走，日常只能使用 mach 或兼容转发命令。
+Failures retain their errors and attempt rollback. Rollback never reverts business commits, retries deployment, or erases tasks. Active new work or changed entry-point/unit ownership blocks destructive rollback until completion or reconciliation. After successful rollback, apply may run again; previous failure records are retained separately. Old source remains, but configuration/state have moved; daily use must go through mach or compatibility forwarding commands.
 
-### 首次接入尚未启用的领域策略
+### First enrollment of disabled domain policies
 
-原 owner 完成在途任务并交付正式、inactive、受限的领域 unit 后，使用：
+After the original owner finishes active work and supplies a canonical inactive restricted domain unit:
 
 ```bash
 mach clean prepare DOMAIN_ID
@@ -123,18 +123,18 @@ mach clean enable DOMAIN_ID
 mach clean install
 ```
 
-`prepare` 只准备已登记且 disabled 的领域 apply/preview helper，不执行 helper、不启用策略、不停止旧 timer、不写接管记录。它拒绝活动服务、一次性名单、宽泛可写范围及额外执行 hook。随后 `enable` 仍须真实预览成功，`install` 才接管调度。不要在原 owner 的在途任务中执行这组命令。
+Prepare creates only registered, disabled domain apply/preview helpers. It never executes them, enables policies, stops old timers, or records adoption. Active services, one-time lists, broad writable scopes, and extra execution hooks are refused. Enable still requires a real successful preview; install then adopts scheduling. Do not run this sequence while the original owner has in-flight work.
 
-统一控制台请求现役 Clean 执行时使用 `mach clean request ID [--apply]`，复用受限 systemd 执行器，不在 Web 进程运行删除。
+The unified console requests existing Clean execution through `mach clean request ID [--apply]`, reusing the restricted systemd executor instead of deleting from Web.
 
-## 普通临时目录：可恢复隔离
+## Ordinary temporary directories: recoverable quarantine
 
-以下演示只处理新建临时目录：
+This demonstration handles only a newly created temporary directory:
 
 ```bash
 DEMO=$(mktemp -d)
 mkdir "$DEMO/tmp"
-printf '可以恢复的演示文件\n' > "$DEMO/tmp/example.txt"
+printf 'Recoverable demonstration file\n' > "$DEMO/tmp/example.txt"
 touch -d '20 days ago' "$DEMO/tmp/example.txt"
 mach --home "$DEMO/control" init
 mach --home "$DEMO/control" resource add clean demo "$DEMO/tmp"
@@ -147,18 +147,18 @@ RUN_ID=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["run
 mach --home "$DEMO/control" restore "$RUN_ID"
 ```
 
-不带 `--apply` 仅预览。普通文件原子移动到根内私有 `.machinepilot-trash/<run_id>/`，不跨盘复制再删、不递归删目录、不覆盖恢复目标。跳过 symlink/hardlink、常见凭据、数据库及特殊文件；只登记业务上明确允许隔离的临时目录，不能登记项目根、整个 HOME 或生产数据。
+Without apply, execution is preview-only. Ordinary files move atomically into private `.machinepilot-trash/<run_id>/` under the root. No cross-filesystem copy-and-delete, recursive directory deletion, or overwrite on restore. Symlinks/hardlinks, common credentials, databases, and special files are skipped. Register only temporary directories explicitly safe to quarantine, never project roots, entire HOME, or production data.
 
-**同盘隔离不释放空间，当前不自动永久清空回收区。** 中断后用原清理 run_id 恢复并核对对象身份；partial/incomplete 不冒充完成。SQLite 只保存历史、缓存和隔离事实，JSON 是策略真源。
+**Same-filesystem quarantine does not reclaim space; automatic permanent trash emptying is not implemented.** After interruption, restore with the original cleanup run_id and reconcile identity. Partial/incomplete is not completion. SQLite stores history, cache, and quarantine facts; JSON remains policy truth.
 
-`policy propose ID` 离线生成 disabled 草稿；`policy accept ID FILE` 校验后仍禁用，需重新启用。选择 Runtime 后，提案只传聚合元数据，不传路径/正文，只允许建议保留天数。
+`policy propose ID` generates a disabled draft offline. Acceptance validates it and still leaves it disabled, requiring reenablement. With a selected Runtime, proposals send only aggregate metadata, not paths or contents, and can suggest retention days only.
 
-## v0.1 普通 JSON 资源兼容入口：Runtime 与简化只读审查
+## v0.1 JSON compatibility: Runtimes and simplified review
 
-仅用于未被完整 Git 插件接管的临时/独立仓库，不是生产维护的第二入口。
+Use only for temporary/independent repositories not owned by the complete Git plugin, never as a second production-maintenance entry point.
 
 ```bash
-# 外部协议演示，不调用真实模型
+# External-protocol demonstration without a real model.
 python3 -I -c 'import json,sys; from pathlib import Path; print(json.dumps({"kind":"external","argv":[sys.executable,"-I",str(Path("examples/fake_runtime.py").resolve())]}))' > "$DEMO/runtime.json"
 mach --home "$DEMO/control" runtime add fixture --config "$DEMO/runtime.json"
 mach --home "$DEMO/control" resource add git demo-repo /exact/test/repo --runtime fixture
@@ -167,37 +167,37 @@ mach --home "$DEMO/control" resource enable demo-repo
 mach --home "$DEMO/control" run demo-repo --apply
 ```
 
-外部 Runtime stdin 为 `{task, context, output_schema}`；stdout 为单个 JSON 对象，必需 `output`，可选 `provider/model/usage/cost_usd`。日志写 stderr，缺用量保持 null。超时清理整个进程组，失败不自动换账号/模型重放。本节旧 JSON 兼容入口的 external 程序拥有当前用户权限，不是 OS 沙箱；新的 YAML 平台资源通过独立 bwrap Harness 沙箱执行，两者不可混淆。
+External Runtime stdin is `{task, context, output_schema}`. stdout is one JSON object requiring output, with optional provider/model/usage/cost_usd. Logs go to stderr; missing usage remains null. Timeout cleans up the process group; failure never automatically changes account/model and replays. External programs in this old JSON compatibility interface have current-user permissions, not an OS sandbox. New YAML platform resources use independent bwrap Harness sandboxes; do not confuse the two.
 
-Claude Code 配置可用 `{"kind":"claude","timeout_seconds":120}`，沿用已有 CLI 认证，不复制凭据；普通适配器关闭工具、额外 MCP 与自定义能力，检查真实成功、结构化输出和权限拒绝。`--ai` 明确授权输入外发，不代表免费；常见凭据过滤不是完备 DLP。
+Claude Code accepts `{"kind":"claude","timeout_seconds":120}`, reusing CLI authentication without copying credentials. The ordinary adapter disables tools, extra MCP, and custom capabilities and checks actual success, structured output, and denials. AI permission explicitly authorizes outbound input, not free usage; common-credential filtering is not comprehensive DLP.
 
-简化审查仅审最近提交和跟踪文件相对 HEAD 的差异，不做历史全审、测试或发布。超预算返回 incomplete，运行期间输入变化返回 stale，不变输入可缓存。fake Runtime 通过不等于真实 AI 审查通过。
+Simplified review covers only the latest commit and tracked-file differences from HEAD, never complete history, tests, or publication. Over-budget results are incomplete, changed inputs are stale, and unchanged inputs may be cached. A passing fake Runtime is not real AI-review acceptance.
 
-首轮 `import tc/tg` 与 `policy propose --tc-tool` 仅保留离线兼容用途；**不用于此次完整迁移后的生产资源**。它们不会接管完整维护状态机或放大权限。
+Initial `import tc/tg` and `policy propose --tc-tool` remain offline compatibility tools, **not production entry points after complete migration**. They neither adopt the complete maintenance state machine nor expand permissions.
 
-## 调度与失败处理
+## Scheduling and failures
 
-完整插件迁移后使用 `mach-clean-cleanup.timer`、`mach-clean-web.service`、`mach-git.timer` 等新服务。Git 保留原周期、随机延迟、资源限制和超时；领域原独立 timer 不重新启用。
+Migrated complete plugins use services such as `mach-clean-cleanup.timer`, `mach-clean-web.service`, and `mach-git.timer`. Git retains original periods, random delay, resource limits, and timeout. Original independent domain timers are not reenabled.
 
-普通资源可 `mach schedule render ID --output DIR`；只渲染，不自动安装/启用。不要给完整插件接管的路径再装普通 timer。新增真实调度、付费模型、远端发布或删除范围仍须明确授权。
+Ordinary resources can use `mach schedule render ID --output DIR`, rendering only without installation/enablement. Never add an ordinary timer for a path owned by a complete plugin. New live scheduling, paid models, remote publication, and deletion scope require explicit authorization.
 
-- `partial`：已保留数据，检查冲突与 history。
-- `incomplete`：预算不足，缩小范围或明确调整预算，不静默截断。
-- 退出码 75：资源/锁阻断，保持现状。
-- `unverified` / `blocked`：不是成功，也不是不存在；按实际错误处理，不靠重复执行或关闭沙箱消除状态。
+- Partial: data is preserved; inspect conflicts and history.
+- Incomplete: narrow scope or explicitly adjust budgets; no silent truncation.
+- Exit 75: resource/lock contention; preserve current state.
+- Unverified/blocked: neither success nor absence. Follow actual errors rather than repeating execution or disabling sandboxing.
 
-## 针对性验证
+## Targeted verification
 
-每批最多 3 个测试文件，不运行上游并行全套：
+At most three test files per batch; do not run the parallel upstream suite:
 
 ```bash
 python3 -m pytest tests/test_core_clean.py tests/test_runtime_git.py tests/test_migration.py --basetemp="$(mktemp -d /tmp/mach-test.XXXXXX)/cases"
 python3 -m pytest tests/smart_clean/test_core.py tests/smart_clean/test_management.py tests/smart_clean/test_web.py --basetemp="$(mktemp -d /tmp/mach-clean.XXXXXX)/cases"
 python3 -m pytest tests/test_legacy_schedule.py --basetemp="$(mktemp -d /tmp/mach-legacy.XXXXXX)/cases"
-# Git 回归使用 Python3.15，单文件 unittest；显式加入本项目 src，而非旧 T-G 源码
+# Git regression: Python 3.15, one unittest file, explicit project src rather than old T-G source.
 python3.15 -I -c 'import sys,runpy;sys.path.insert(0,"src");sys.argv=["tests/smart_git/test_deploy.py","-v"];runpy.run_path(sys.argv[0],run_name="__main__")'
 ```
 
-测试覆盖真实临时 tmpfiles、会话/活动保护、系统管理员三态、Web 同源、权限冻结、严格合并、SHA 部署、真实 linked worktree 搬迁/回退、配置冲突与失败恢复、普通隔离/恢复和 Runtime。测试不清理真实数据、不调用付费模型、不执行真实发布。宿主 `.claude` 临时路径受保护，测试使用新建 `/tmp` 目录，不放宽保护规则。
+Coverage includes temporary tmpfiles, session/activity protection, three-state administrator installation, same-origin Web, denial freezing, strict merge, SHA deployment, real linked-worktree migration/rollback, conflicts/recovery, quarantine/restore, and Runtimes. Tests never clean real data, invoke paid models, or publish. Protected host `.claude` temporary paths remain protected; create `/tmp` fixtures rather than weakening rules.
 
-上游版本、许可证和补丁说明见 [THIRD_PARTY.md](../THIRD_PARTY.md)。本仓库没有自动提交、推送、发布 GitHub 或启用市场。
+See [THIRD_PARTY.md](../THIRD_PARTY.md) for upstream versions, licenses, and patches. Installation does not automatically commit, push, publish to GitHub, or enable a marketplace.

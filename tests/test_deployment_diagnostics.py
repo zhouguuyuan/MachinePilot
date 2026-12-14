@@ -8,7 +8,7 @@ from machinepilot.layout import Layout
 
 def test_isolated_snapshot_does_not_query_host_service(tmp_path):
     layout = Layout.resolve(tmp_path)
-    with patch('subprocess.run', side_effect=AssertionError('不得查询宿主 unit')):
+    with patch('subprocess.run', side_effect=AssertionError('Must not query host units')):
         result = deployment.snapshot(layout, port=18999, probe=False)
     assert result['unit'] is None and result['mode'] == 'isolated-foreground'
     assert result['service_manager']['active'] == 'unknown'
@@ -27,11 +27,11 @@ def test_doctor_wrong_instance_is_nonzero(tmp_path, monkeypatch, capsys):
     assert platform_cli.dispatch(['console', 'doctor', '--port', '18999'], Layout.resolve(tmp_path)) == 2
     result = json.loads(capsys.readouterr().out)
     assert result['health']['status'] == 'unreachable'
-    assert '不属于' in result['health']['error']
+    assert 'does not belong' in result['health']['error']
 
 
 def test_quote_exec_expansion_and_isolated_unit_gate(tmp_path):
     from machinepilot.config import ConfigError
     import pytest
-    with pytest.raises(ConfigError, match='隔离'):
+    with pytest.raises(ConfigError, match='isolated'):
         deployment.install(Layout.resolve(tmp_path))

@@ -56,7 +56,7 @@ def test_resource_wizard_to_real_health_job(tmp_path):
 
 def test_legacy_views_derive_original_policies_without_second_registry(tmp_path):
     service,client=client_at(tmp_path)
-    policy={'id':'cache','name':'缓存','enabled':False,'root':str(tmp_path/'cache'),'kind':'managed_files'}
+    policy={'id':'cache','name':'Cache','enabled':False,'root':str(tmp_path/'cache'),'kind':'managed_files'}
     atomic_json(service.layout.clean_config,{'policies':[policy]})
     atomic_json(service.layout.git_config/'policy.json',{'paused':False,'repositories':[{'id':'owner/repo','source':str(tmp_path/'repo'),'mode':'review'}]})
     with client:
@@ -84,7 +84,7 @@ def test_preview_reference_avoids_browser_integer_loss_and_expires(tmp_path):
         assert client.post('/api/resource/fixture/run',headers=headers,json={}).status_code==400
         mixed=client.post('/api/resource/fixture/run',headers=headers,json={'preview_id':second['preview_id'],'plan':second})
         assert mixed.status_code==400
-        # 浏览器只送不透明引用，原始 ns/inode 由后端读取，不经过 JS Number。
+        # Browser sends opaque references only; backend reads original ns/inode values without JS Number conversion.
         queued=client.post('/api/resource/fixture/run',headers=headers,json={'preview_id':second['preview_id']})
         assert queued.status_code==200,queued.text
         result=wait(service.layout,queued.json()['run_id'])

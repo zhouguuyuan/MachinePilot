@@ -48,7 +48,7 @@ def test_organizer_real_move_conflict_and_undo(tmp_path):
     assert (root/'second.pdf').read_text()=='second'
     assert (root/'papers/second.pdf').read_text()=='existing'
     undo=organizer.undo(resource,'fixture-run',ctx)
-    assert undo.status=='partial'  # 未移动的冲突记录不会覆盖已有文件
+    assert undo.status=='partial'  # Unmoved conflict records must not overwrite existing files
     assert (root/'first.pdf').read_text()=='paper'
     assert (root/'papers/second.pdf').read_text()=='existing'
     ctx.state.db.close()
@@ -86,7 +86,7 @@ def test_backup_real_restic_roundtrip_and_sqlite(tmp_path,monkeypatch):
     assert (destination/'note.txt').read_text()=='recover me'
     with sqlite3.connect(destination/'data.sqlite3') as db:
         assert db.execute('SELECT value FROM fixture').fetchone()[0]=='consistent row'
-    with pytest.raises(ConfigError,match='尚不存在'):backup.execute(resource,backup.plan(resource,ctx,'restore'),ctx)
+    with pytest.raises(ConfigError,match='must not exist'):backup.execute(resource,backup.plan(resource,ctx,'restore'),ctx)
     ctx.state.db.close()
 
 
@@ -94,7 +94,7 @@ def test_backup_database_refusal_and_delete_authorization(tmp_path,monkeypatch):
     resource,ctx=context(tmp_path,'smart-backup',{'repository':str(tmp_path/'repo')}, {'backup':True})
     (Path(resource.path)/'live.duckdb').write_bytes(b'fixture')
     assert backup.plan(resource,ctx).status=='blocked'
-    with pytest.raises(ConfigError,match='未授权'):backup.execute(resource,backup.plan(resource,ctx,'retain'),ctx)
+    with pytest.raises(ConfigError,match='Unauthorized'):backup.execute(resource,backup.plan(resource,ctx,'retain'),ctx)
     ctx.state.db.close()
 
 

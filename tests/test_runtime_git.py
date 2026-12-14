@@ -39,7 +39,7 @@ def resource(root):
 
 def fake(tmp_path, code=None):
     script = tmp_path / "fake.py"
-    script.write_text(code or "import json,sys\nr=json.load(sys.stdin)\nprint(json.dumps({'output':{'summary':'只读结果','findings':[]}}))\n")
+    script.write_text(code or "import json,sys\nr=json.load(sys.stdin)\nprint(json.dumps({'output':{'summary':'Read-only result','findings':[]}}))\n")
     return {"kind": "external", "argv": [sys.executable, "-I", str(script)], "timeout_seconds": 5}
 
 
@@ -49,7 +49,7 @@ def request():
 
 def test_external_runtime_unknown_usage(tmp_path):
     result = run_runtime(fake(tmp_path), request(), tmp_path / "workspace")
-    assert result["output"]["summary"] == "只读结果"
+    assert result["output"]["summary"] == "Read-only result"
     assert all(result[key] is None for key in ("model", "provider", "usage", "cost_usd"))
 
 
@@ -61,11 +61,11 @@ def test_runtime_rejects_invalid_envelope(tmp_path, payload):
 
 
 def test_runtime_error_and_timeout(tmp_path):
-    with pytest.raises(RuntimeError, match="退出失败"):
+    with pytest.raises(RuntimeError, match="Runtime failed"):
         run_runtime(fake(tmp_path, "raise SystemExit(9)"), request(), tmp_path / "workspace")
     runtime = fake(tmp_path, "import time;time.sleep(60)")
     runtime["timeout_seconds"] = 0.1
-    with pytest.raises(RuntimeError, match="超时"):
+    with pytest.raises(RuntimeError, match="timed out"):
         run_runtime(runtime, request(), tmp_path / "workspace")
 
 
@@ -84,14 +84,14 @@ def test_claude_flags_without_model_call(tmp_path, monkeypatch):
     assert output["model"] is None and output["usage"] == {"input_tokens": 10}
     monkeypatch.setattr("machinepilot.runtimes.run_process", lambda *a, **k: {
         "returncode": 0, "stdout": '{"subtype":"success","is_error":false,"permission_denials":["Read"],"structured_output":{}}'})
-    with pytest.raises(RuntimeError, match="权限拒绝"):
+    with pytest.raises(RuntimeError, match="permission denial"):
         run_runtime({"kind": "claude"}, request(), tmp_path / "work")
 
 
 def test_review_is_readonly_excludes_secrets_and_caches(tmp_path):
     root = repo(tmp_path)
     (root / "code.py").write_text("value = 2\n")
-    (root / "untracked.txt").write_text("不应审查")
+    (root / "untracked.txt").write_text("Must not be reviewed")
     before = git(root, "status", "--porcelain")
     head = git(root, "rev-parse", "HEAD")
     captured = git_review.inspect(resource(root))

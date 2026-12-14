@@ -1,4 +1,4 @@
-"""完整插件公开入口；Git 保留独立解释器，真实退出码不包装成成功。"""
+"""Public entry points for complete plugins; Git keeps an independent interpreter and real exit codes are never disguised as success."""
 import importlib.util
 import json
 import os
@@ -38,7 +38,7 @@ def dispatch(family, argv, home=None):
             return subprocess.call(["/usr/bin/systemctl", "--user", "status", "mach-git.timer", "mach-git.service", "--no-pager"])
         if sys.version_info < (3, 15):
             if not layout.git_python.is_file():
-                raise ConfigError(f"Git插件需要独立Python3.15运行时：{layout.git_python}；运行 mach migrate runtime --python /绝对路径/python3.15")
+                raise ConfigError(f"Git plugin requires an independent Python 3.15 runtime: {layout.git_python}; run mach migrate runtime --python /absolute/path/python3.15")
             return subprocess.call(launch_argv("git", *(argv or ["status"]), python=layout.git_python, home=home))
         engine = PLUGIN_ROOT / "smart_git/integration"
         if action == "verify":
@@ -56,11 +56,11 @@ def dispatch(family, argv, home=None):
             return 0
         steward = _load("mach_git_steward", engine / "steward.py")
         return steward.main(argv or ["status"])
-    raise ConfigError("未知插件入口")
+    raise ConfigError("Unknown plugin entry point")
 
 
 def early_route(argv):
-    """只解析公共 --home 前缀，插件其余参数原样交给已有解析器。"""
+    """Parse only the shared --home prefix; pass other plugin arguments unchanged to the existing parser."""
     args = list(argv)
     home = None
     if args[:1] == ["--home"]:
@@ -76,7 +76,7 @@ def early_route(argv):
         if family in {"clean", "git"}:
             apply = args[0] == "run" and args[2:] == ["--apply"]
             if args[2:] not in ([], ["--apply"]) or (args[0] == "plan" and args[2:]):
-                raise ConfigError("完整插件资源只接受 plan ID 或 run ID [--apply]")
+                raise ConfigError("Complete plugin resources accept only plan ID or run ID [--apply]")
             if family == "clean":
                 command = ["run", resource_id, "--apply"] if apply else ["preview", resource_id]
             else:

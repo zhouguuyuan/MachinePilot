@@ -139,7 +139,7 @@ def test_worktree_repair_preserves_dirty_candidate(fixture_migration):
 def test_conflict_does_not_stop_existing_jobs(fixture_migration):
     migration, states, calls = fixture_migration
     migration.layout.clean_state.mkdir(parents=True)
-    with pytest.raises(ConfigError, match="目标已存在"):
+    with pytest.raises(ConfigError, match="Target already exists"):
         migration.apply()
     assert not any(call[0] == "/usr/bin/systemctl" and "disable" in call for call in calls)
 
@@ -163,7 +163,7 @@ def test_lock_conflict_never_kills_business(fixture_migration):
     path = migration.tc_root / "state/run.lock"
     with path.open("w") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
-        with pytest.raises(RuntimeError, match="持锁"):
+        with pytest.raises(RuntimeError, match="holds the lock"):
             migration.apply()
     assert all("kill" not in command for command in calls)
     assert (migration.tc_root / "state/results.json").exists()
@@ -174,7 +174,7 @@ def test_changed_unit_blocks_rollback_before_moving_state(fixture_migration):
     migration.apply()
     unit = migration.units / "mach-git.timer"
     unit.write_text("# independently replaced\n")
-    with pytest.raises(RuntimeError, match="归属或内容"):
+    with pytest.raises(RuntimeError, match="ownership or content"):
         migration.rollback()
     assert migration.layout.git_state.exists()
     assert unit.read_text() == "# independently replaced\n"
@@ -188,7 +188,7 @@ def test_managed_git_cannot_join_simplified_queue(tmp_path):
     atomic_json(layout.git_config / "policy.json", {"paused": True, "repositories": [{"id": "owner/repo", "source": str(repo), "mode": "disabled"}]})
     result = subprocess.run(launch_argv("resource", "add", "git", "duplicate", str(repo), home=layout.paths.home), text=True, capture_output=True)
     assert result.returncode == 1
-    assert "第二条队列" in result.stdout
+    assert "second queue" in result.stdout
 
 
 def test_clean_cli_and_namespaced_resource_view(tmp_path):

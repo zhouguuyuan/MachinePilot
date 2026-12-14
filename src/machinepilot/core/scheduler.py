@@ -1,4 +1,4 @@
-"""APScheduler 3.x + watchdog；systemd owner 不进入内部调度。"""
+"""APScheduler 3.x and watchdog; systemd-owned resources bypass internal scheduling."""
 import json
 from pathlib import Path
 import threading
@@ -62,7 +62,7 @@ class AutomationScheduler:
             self.scheduler.add_job(self.anomalies, 'interval', seconds=3, id='health-events', replace_existing=True)
             self.scheduler.start()
             self.observer.start()
-            # pending 尚未被任何执行者 claim，无副作用，可以恢复；running 仅标 unknown。
+            # Unclaimed pending work has no side effects and may recover; running work becomes unknown only.
             with State(self.app.layout.paths.state) as state:
                 rows = state.db.execute("SELECT r.id,q.request FROM runs r JOIN run_requests q ON q.run_id=r.id WHERE r.status='pending'").fetchall()
             for row in rows:
@@ -113,7 +113,7 @@ class AutomationScheduler:
                     if trigger:
                         with State(self.app.layout.paths.state) as state:
                             cursor = state.db.execute('SELECT last_run FROM schedule_state WHERE resource_id=?', (resource.id,)).fetchone()
-                        # 保留停机前游标，APScheduler 负责合并；不可逆运行本身不重放。
+                        # Preserve the pre-shutdown cursor; APScheduler coalesces triggers, without replaying irreversible runs.
                         kwargs = {}
                         if cursor and cursor['last_run']:
                             from datetime import datetime
@@ -125,10 +125,10 @@ class AutomationScheduler:
                                                coalesce=schedule.coalesce, max_instances=1, misfire_grace_time=None, **kwargs)
                     elif schedule.trigger == 'file':
                         if not resource.path or not Path(resource.path).is_dir():
-                            raise ConfigError('文件触发需要存在的资源目录')
+                            raise ConfigError('File triggers require an existing resource directory')
                         self.watches.append(self.observer.schedule(FileEvents(self, resource), resource.path, recursive=True))
                     elif schedule.trigger == 'anomaly' and not schedule.event_source:
-                        raise ConfigError('异常触发必须声明来源资源 id')
+                        raise ConfigError('Anomaly triggers must declare the source resource ID')
                 except (ValueError, OSError, ConfigError) as error:
                     self.errors[resource.id] = {'message':str(error),'blocked':True,'attempts':1}
             self.fingerprint = fingerprint
@@ -149,7 +149,7 @@ class AutomationScheduler:
             encoded = json.dumps(fingerprint, ensure_ascii=False, sort_keys=True) if fingerprint is not None else None
             if encoded and saved and saved['input'] == encoded:
                 return
-            attempted = True  # 进入递交后不能证明无副作用；异常时停止重放，等待显式配置变化。
+            attempted = True  # After submission begins, side effects cannot be ruled out; errors stop replay until explicit configuration changes.
             result = self.app.submit(resource_id)
             with State(self.app.layout.paths.state) as state:
                 with state.db:
@@ -167,7 +167,7 @@ class AutomationScheduler:
     def event(self, resource_id, fingerprint, debounce):
         with self.mutex:
             if resource_id in self.timers and self.pending_inputs.get(resource_id) == fingerprint:
-                return  # 持续同一异常不重置截止时间，避免采样快于去抖时永远不执行。
+                return  # A continuing anomaly does not reset the deadline; faster sampling must not postpone execution forever.
             old = self.timers.pop(resource_id, None)
             if old:
                 old.cancel()
@@ -193,7 +193,7 @@ class AutomationScheduler:
                 row = state.db.execute("SELECT result FROM runs WHERE resource_id=? AND status='success' ORDER BY started DESC LIMIT 1", (schedule.event_source,)).fetchone()
                 result = json.loads(row['result']) if row and row['result'] else {}
                 values = result.get('data', {}).get('anomalies', [])
-                # 同一持续异常不按采样抖动重复触发；恢复后清掉输入，下一次新异常才能再触发。
+                # Do not retrigger one continuous anomaly on sampling jitter; clear input after recovery so only a new anomaly retriggers.
                 if values:
                     signature = sorted(str(value.get('metric', value)) if isinstance(value, dict) else str(value) for value in values)
                     self.event(resource.id, ['anomaly', schedule.event_source, signature], schedule.debounce_seconds)

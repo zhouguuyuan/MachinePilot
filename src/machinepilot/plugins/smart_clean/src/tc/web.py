@@ -1,4 +1,4 @@
-"""仅回环地址、同源写入；耗时操作不占用页面请求线程。"""
+"""Loopback only with same-origin writes; long operations do not occupy page request threads."""
 import json
 import secrets
 import threading
@@ -34,14 +34,14 @@ def operation(path, body):
         from .enroll import inspect
         proposal=inspect(Path(body['root']))
         if body.get('register'):
-            if 'proposal' not in proposal:raise ValueError('目录被保护，不能登记')
+            if 'proposal' not in proposal:raise ValueError('Directory is protected; registration refused')
             with exclusive():
                 data=config.load(config.CONFIG)
                 data['policies'].append(proposal['proposal'])
                 config.save(data,config.CONFIG)
             proposal['registered_disabled']=True
         return proposal
-    raise ValueError('接口不存在')
+    raise ValueError('Endpoint not found')
 
 
 class Server(ThreadingHTTPServer):
@@ -56,7 +56,7 @@ class Server(ThreadingHTTPServer):
     def submit(self, action):
         with self.job_lock:
             if self.job['status'] == 'running':
-                raise Blocked('当前有管理操作在运行，请等待结果')
+                raise Blocked('A management operation is running; wait for its result')
             self.job = {'status': 'running', 'at': time.time()}
         def work():
             try:
@@ -72,7 +72,7 @@ class Server(ThreadingHTTPServer):
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
-        # 不把目录、JSON、token 或请求正文写入日志。
+        # Never log directories, JSON, tokens, or request bodies.
         pass
 
     def allowed(self, write=False):
@@ -98,30 +98,30 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self.allowed():
-            return self.reply(403, {'error': '仅接受本机同源请求'})
+            return self.reply(403, {'error': 'Only local same-origin requests are accepted'})
         try:
             if self.path == '/':
                 return self.reply(200, PAGE.read_text(), html=True)
             if self.path == '/api/state':
                 return self.reply(200, {**snapshot(), 'token': self.server.token, 'job': self.server.job})
-            self.reply(404, {'error': '接口不存在'})
+            self.reply(404, {'error': 'Endpoint not found'})
         except (OSError, ValueError) as exc:
             self.reply(500, {'error': str(exc)})
 
     def do_POST(self):
         if not self.allowed(write=True):
-            return self.reply(403, {'error': '写入需要正确的本机 Origin 和防跨站 token'})
+            return self.reply(403, {'error': 'Writes require the correct local Origin and anti-cross-site token'})
         try:
             n = int(self.headers.get('Content-Length', 0))
             if not 0 < n <= 131072:
-                raise ValueError('请求体必须为1至128KiB')
+                raise ValueError('Request body must be from 1 byte to 128 KiB')
             body = config.parse(self.rfile.read(n).decode())
             if not isinstance(body, dict):
-                raise ValueError('需要 JSON 对象')
+                raise ValueError('Requires a JSON object')
             if self.path in {'/api/preview','/api/run','/api/toggle','/api/save','/api/enroll'}:
                 validate_request(self.path,body)
                 return self.reply(202,self.server.submit(lambda:operation(self.path,body)))
-            self.reply(404, {'error': '接口不存在'})
+            self.reply(404, {'error': 'Endpoint not found'})
         except (KeyError, OSError, ValueError, RuntimeError) as exc:
             self.reply(400, {'error': str(exc)})
 

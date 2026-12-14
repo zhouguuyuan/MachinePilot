@@ -1,4 +1,4 @@
-"""单次迁移与回退：先停调度，再搬状态；不触发业务清理、模型或发布。"""
+"""One-time migration and rollback: stop scheduling before moving state; never trigger business cleanup, models, or publication."""
 import argparse
 import contextlib
 import fcntl
@@ -35,18 +35,18 @@ def setup_runtime(layout, python):
     python = Path(python).expanduser().absolute()
     version = run_process([str(python), "-I", "-c", "import sys; print('.'.join(map(str,sys.version_info[:2])))"])
     if version["returncode"] or version["stdout"].strip() != "3.15":
-        raise ConfigError("需要明确存在的Python3.15解释器，不自动下载或升级系统Python")
+        raise ConfigError("An explicitly selected existing Python 3.15 interpreter is required; system Python is never downloaded or upgraded automatically")
     target = layout.git_python.parent.parent
     if target.exists():
         if not layout.git_python.is_file():
-            raise ConfigError("Git运行时目录已存在但不完整，保留现状")
+            raise ConfigError("Git runtime directory exists but is incomplete; preserving it unchanged")
         actual = run_process([str(layout.git_python), "-I", "-c", "import sys;print('.'.join(map(str,sys.version_info[:2])))"])
         if actual["returncode"] or actual["stdout"].strip() != "3.15":
-            raise ConfigError("既有平台运行时版本不匹配")
+            raise ConfigError("Existing platform runtime version does not match")
         return {"status": "success", "python": str(layout.git_python), "created": False}
     result = run_process(["uv", "venv", "--offline", "--python", str(python), str(target)], timeout=60)
     if result["returncode"]:
-        raise RuntimeError("独立运行时创建失败，不回退至T-G旧venv")
+        raise RuntimeError("Independent runtime creation failed; no fallback to the legacy T-G venv")
     return {"status": "success", "python": str(layout.git_python), "created": True}
 
 
@@ -63,13 +63,13 @@ class Migrator:
     def systemctl(self, *args, check=True):
         result = self.runner(["/usr/bin/systemctl", "--user", *args], timeout=40)
         if check and result["returncode"]:
-            raise RuntimeError(f"systemctl {args[0]} 失败：{result['stdout'][-2000:]} {result['stderr'][-2000:]}")
+            raise RuntimeError(f"systemctl {args[0]} failed: {result['stdout'][-2000:]} {result['stderr'][-2000:]}")
         return result
 
     def properties(self, name):
         result = self.systemctl("show", name, "--property=ActiveState,UnitFileState,SubState", check=False)
         if result["returncode"]:
-            raise RuntimeError("无法读取用户服务管理器；不猜测服务状态")
+            raise RuntimeError("Cannot read the user service manager; service state will not be guessed")
         return dict(line.split("=", 1) for line in result["stdout"].splitlines() if "=" in line)
 
     def moves(self):
@@ -82,32 +82,32 @@ class Migrator:
         if self.layout.migration.exists():
             record = read_json(self.layout.migration)
             if record["status"] != "rolled_back":
-                return {"status": record["status"], "record": str(self.layout.migration), "next_action": "status 或 rollback；不重复迁移"}
+                return {"status": record["status"], "record": str(self.layout.migration), "next_action": "status or rollback; do not repeat migration"}
         for source, target in self.moves():
             if not source.exists() or source.is_symlink():
-                raise ConfigError(f"源缺失或是链接：{source}")
+                raise ConfigError(f"Source is missing or is a symlink: {source}")
             if target.exists() or target.is_symlink():
-                raise ConfigError(f"目标已存在，拒绝覆盖：{target}")
+                raise ConfigError(f"Target already exists; overwrite refused: {target}")
         clean = read_json(self.moves()[0][0])
         git = read_json(self.moves()[2][0] / "policy.json")
         if clean.get("version") != 1 or not isinstance(clean.get("policies"), list) or not isinstance(git.get("repositories"), list):
-            raise ConfigError("源登记表格式不支持")
+            raise ConfigError("Unsupported source registry format")
         for name in ("mach", "t-c", "git-steward"):
             path = self.bins / name
             if not path.exists() and not path.is_symlink():
                 continue
             expected = self.tc_root / "tc.py" if name == "t-c" else self.tg_root / "integration/git-steward"
             if not path.is_symlink() or path.resolve() != expected.resolve() or name == "mach":
-                raise ConfigError(f"已有不同的命令入口，拒绝覆盖：{path}")
+                raise ConfigError(f"A different command entry point exists; overwrite refused: {path}")
         names = [name for name in OLD_UNITS if (self.units / name).is_file()]
         for name in names:
             target = self.units / name
             if target.is_symlink():
-                raise ConfigError(f"原unit是链接，先核实归属：{target}")
+                raise ConfigError(f"Original unit is a symlink; verify ownership first: {target}")
             self.properties(name)
         return {"status": "ready", "clean_policies": len(clean["policies"]), "git_repositories": len(git["repositories"]),
                 "moves": [{"source": str(a), "target": str(b)} for a, b in self.moves()], "old_units": names,
-                "side_effects": "仅apply会暂停旧调度、迁移状态和恢复等价新调度；不触发业务任务"}
+                "side_effects": "Only apply pauses old scheduling, migrates state, and restores equivalent new scheduling; it does not trigger business tasks"}
 
     def _save(self, record):
         atomic_json(self.layout.migration, record)
@@ -122,7 +122,7 @@ class Migrator:
                 try:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError as error:
-                    raise RuntimeError("旧任务仍持锁，不抢锁、不终止业务操作") from error
+                    raise RuntimeError("A legacy task still holds the lock; do not steal it or terminate business operations") from error
             yield
         finally:
             for fd in descriptors:
@@ -133,14 +133,14 @@ class Migrator:
         for base in (new_state / "clones", new_state / "publish/clones"):
             if not base.exists():
                 continue
-            # Baton按owner/repo布置独占clone；最多检查有限层，绝不遍历对象库。
+            # Baton uses exclusive owner/repo clones; inspect bounded depth only, never traverse object stores.
             stack = [(base, 0)]
             visited = 0
             while stack:
                 path, depth = stack.pop()
                 visited += 1
                 if visited > 1000:
-                    raise RuntimeError("受管clone布局超出迁移预算")
+                    raise RuntimeError("Managed clone layout exceeds the migration budget")
                 if (path / ".git").is_dir() and not (path / ".git").is_symlink():
                     targets = []
                     admin = path / ".git/worktrees"
@@ -155,17 +155,17 @@ class Migrator:
                             elif original.is_relative_to(new_state):
                                 target = original
                             else:
-                                raise RuntimeError("工作树关联到受管状态目录以外，不猜测修复")
+                                raise RuntimeError("Worktree points outside managed state; no speculative repair")
                             if not target.is_file():
-                                raise RuntimeError(f"工作树指针目标不存在，保留任务：{target}")
+                                raise RuntimeError(f"Worktree pointer target is missing; preserve the task: {target}")
                             targets.append(str(target.parent))
                     result = self.runner(["git", "-c", "core.fsmonitor=false", "-C", str(path), "worktree", "repair", *targets], timeout=30)
                     if result["returncode"]:
-                        raise RuntimeError("受管worktree repair失败，不能继续切换")
+                        raise RuntimeError("Managed worktree repair failed; switching cannot continue")
                     for target in targets:
                         check = self.runner(["git", "-c", "core.fsmonitor=false", "-C", target, "rev-parse", "--show-toplevel"], timeout=10)
                         if check["returncode"] or Path(check["stdout"].strip()).resolve() != Path(target).resolve():
-                            raise RuntimeError("迁移后的工作树不能实际打开")
+                            raise RuntimeError("Migrated worktree cannot be opened")
                     repaired.append(str(path))
                     continue
                 if depth < 3:
@@ -173,7 +173,7 @@ class Migrator:
         return repaired
 
     def _relocate_drafts(self, source_root, target_root, state_root):
-        # 只改正在消费的结构化路径字段；不改历史正文、日志或发布幂等标记。
+        # Update only consumed structured path fields, never historical bodies, logs, or publication idempotency markers.
         repos = state_root / "repos"
         if not repos.exists():
             return
@@ -187,7 +187,7 @@ class Migrator:
                     data["draft"] = str(target_root / draft.relative_to(source_root))
                     atomic_json(path, data)
                 elif not draft.is_relative_to(target_root):
-                    raise RuntimeError(f"活动draft引用超出受管状态目录，不猜改：{path}")
+                    raise RuntimeError(f"Active draft references a path outside managed state; no speculative rewrite: {path}")
 
     def _new_units(self, record):
         from .plugin_cli import PLUGIN_ROOT
@@ -200,7 +200,7 @@ class Migrator:
                 generated[name.replace("t-c-", "mach-clean-", 1)] = saved["content"].replace("# Managed by T-C", "# Managed by MachinePilot Clean")
         original = record["old_units"]["git-steward.service"]["content"]
         replacements = {
-            # WorkingDirectory 不是 shell 参数列表；引号会被 systemd 当成路径字符。
+            # WorkingDirectory is not a shell argument list; systemd treats quotes as path characters.
             "WorkingDirectory": str(PLUGIN_ROOT / "smart_git").replace("%", "%%"),
             "ExecStartPre": command_line(launch_argv("git", "init", python=self.layout.git_python)),
             "ExecStart": command_line(launch_argv("git", "run", python=self.layout.git_python)),
@@ -208,7 +208,7 @@ class Migrator:
         }
         for key, value in replacements.items():
             if len(re.findall(r"(?m)^" + key + "=", original)) != 1:
-                raise RuntimeError(f"原Git service的{key}不是单一固定字段，拒绝猜改")
+                raise RuntimeError(f"Original Git service field {key} is not a single fixed value; speculative rewrite refused")
             original = re.sub(r"(?m)^" + key + r"=.*$", lambda _: key + "=" + value, original)
         generated["mach-git.service"] = "# Managed by MachinePilot Git\n" + original
         generated["mach-git.timer"] = "# Managed by MachinePilot Git\n" + record["old_units"]["git-steward.timer"]["content"].replace("git-steward.service", "mach-git.service")
@@ -218,10 +218,10 @@ class Migrator:
         env = plugin_environment(self.layout.paths.home)
         result = self.runner(launch_argv("git", "config-refresh", python=self.layout.git_python), env=env, timeout=60)
         if result["returncode"]:
-            raise RuntimeError("新Git配置生成失败；不调用init重建授权")
+            raise RuntimeError("New Git configuration generation failed; do not call init to recreate authorization")
         result = self.runner(launch_argv("git", "run", "--dry-run", python=self.layout.git_python), env=env, timeout=60)
         if result["returncode"]:
-            raise RuntimeError("新Git配置无法通过真实dry-run消费")
+            raise RuntimeError("New Git configuration failed actual dry-run consumption")
 
     def _bin_snapshot(self, name):
         path = self.bins / name
@@ -236,9 +236,9 @@ class Migrator:
         if ready["status"] != "ready":
             if ready["status"] == "completed":
                 return {"status": "success", "already_migrated": True, "record": str(self.layout.migration)}
-            raise ConfigError("存在未完成迁移；先检查status/rollback，不重放apply")
+            raise ConfigError("An unfinished migration exists; inspect status/rollback before retrying, without replaying apply")
         if not self.layout.git_python.is_file():
-            raise ConfigError("先运行 mach migrate runtime 创建独立Python3.15运行时")
+            raise ConfigError("Run mach migrate runtime first to create an independent Python 3.15 runtime")
         if self.layout.migration.exists():
             previous = read_json(self.layout.migration)
             atomic_json(self.layout.migration.with_name(f"migration-rolled-back-{time.time_ns()}.json"), previous)
@@ -249,23 +249,23 @@ class Migrator:
             record["old_units"][name] = {"content": (self.units / name).read_text(), **self.properties(name)}
         for needed in ("git-steward.service", "git-steward.timer", "t-c-cleanup.timer", "t-c-web.service"):
             if needed not in record["old_units"]:
-                raise ConfigError(f"当前自动迁移要求完整既有部署，缺少 {needed}")
+                raise ConfigError(f"Automatic migration requires a complete existing deployment; missing {needed}")
         self._save(record)
         try:
             for name in ("t-c-cleanup.timer", "git-steward.timer"):
                 self.systemctl("disable", "--now", name)
             self.systemctl("stop", "t-c-web.service")
-            # 不强杀活动业务；停止新增后有界等待当前oneshot自然退出。
+            # Never force-kill active business work; stop new dispatch and wait within bounds for the current oneshot to exit.
             for name in ("t-c-cleanup.service", "git-steward.service"):
                 if self.properties(name).get("ActiveState") in {"active", "activating", "deactivating"}:
-                    raise RuntimeError(f"{name}仍在运行；迁移已停新增，等待自然结束后回退/重试，不终止业务")
+                    raise RuntimeError(f"{name} is still running; migration stopped new dispatch. Wait for natural completion before rollback/retry; do not terminate business work")
             with self._source_locks():
                 record["status"] = "moving"
                 self._save(record)
                 for source, target in self.moves():
                     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
                     if source.stat().st_dev != target.parent.stat().st_dev:
-                        raise RuntimeError("状态不在同一文件系统，拒绝未经验证的复制切换")
+                        raise RuntimeError("State spans filesystems; unverified copy-and-switch refused")
                     record["moves"].append({"source": str(source), "target": str(target)})
                     self._save(record)
                     os.rename(source, target)
@@ -276,7 +276,7 @@ class Migrator:
                     if path.is_file():
                         old = read_json(path)
                         record["state_backups"][filename] = old
-                        # 此二者是活动部署控制状态，不是历史日志；仅变更已知unit键/服务值。
+                        # These are active deployment-control state, not historical logs; change only known unit keys and service values.
                         changed = json.loads(json.dumps(old).replace("t-c-", "mach-clean-"))
                         if filename == "migration.json":
                             changed["owner"] = "MachinePilot Clean"
@@ -291,13 +291,13 @@ class Migrator:
                 stage.mkdir(parents=True, exist_ok=True, mode=0o700)
                 for name, content in generated.items():
                     if (self.units / name).exists() or (self.units / name).is_symlink():
-                        raise ConfigError(f"目标unit已存在，不覆盖：{name}")
+                        raise ConfigError(f"Target unit exists; no overwrite: {name}")
                     (stage / name).write_text(content)
                 names = list(generated)
                 for index in range(0, len(names), 3):
                     result = self.runner(["/usr/bin/systemd-analyze", "--user", "verify", *[str(stage / name) for name in names[index:index+3]]], timeout=40)
                     if result["returncode"]:
-                        raise RuntimeError("新unit语法校验失败：" + result["stderr"][-3000:])
+                        raise RuntimeError("New unit syntax validation failed: " + result["stderr"][-3000:])
                 for name, content in generated.items():
                     with (self.units / name).open("x") as stream:
                         stream.write(content)
@@ -354,7 +354,7 @@ class Migrator:
         old = directory / "stamp-git-steward.timer"
         new = directory / "stamp-mach-git.timer"
         if new.exists():
-            raise ConfigError("目标Git timer时间戳已存在，不覆盖")
+            raise ConfigError("Target Git timer timestamp exists; no overwrite")
         if old.exists():
             record["created_stamp"] = str(new)
             self._save(record)
@@ -372,7 +372,7 @@ class Migrator:
             except OSError as error:
                 last = error
                 time.sleep(0.1)
-        raise RuntimeError(f"新清理网页未就绪：{last}")
+        raise RuntimeError(f"New cleanup UI is not ready: {last}")
 
     def rollback(self):
         record = read_json(self.layout.migration)
@@ -388,15 +388,15 @@ class Migrator:
                 self.systemctl("disable", "--now", name, check=False)
         for name in ("mach-clean-cleanup.service", "mach-git.service"):
             if name in record["created_units"] and self.properties(name).get("ActiveState") in {"active", "activating", "deactivating"}:
-                raise RuntimeError("新业务任务仍运行，不自动中断；等待后再rollback")
+                raise RuntimeError("New business tasks are still running; do not interrupt automatically. Wait before rollback")
         for name in record["created_units"]:
             target = self.units / name
             if target.is_symlink() or (target.exists() and target.read_text() != record["unit_contents"][name]):
-                raise RuntimeError("unit归属或内容已改变，不覆盖回退")
+                raise RuntimeError("Unit ownership or content changed; rollback will not overwrite it")
         for name, expected in record.get("installed_commands", {}).items():
             path = self.bins / name
             if path.is_symlink() or (path.exists() and path.read_text() != expected):
-                raise RuntimeError("命令入口归属已改变，不覆盖")
+                raise RuntimeError("Command entry-point ownership changed; no overwrite")
         for filename, value in record["state_backups"].items():
             path = self.layout.clean_state / filename
             if path.parent.exists():
@@ -411,7 +411,7 @@ class Migrator:
         for move in reversed(record["moves"]):
             source, target = Path(move["source"]), Path(move["target"])
             if source.exists() and target.exists():
-                raise RuntimeError("回退源和目标同时存在，拒绝覆盖")
+                raise RuntimeError("Rollback source and target both exist; overwrite refused")
             if target.exists():
                 os.rename(target, source)
         old_git = self.user_root / ".local/state/git-steward"
@@ -443,7 +443,7 @@ class Migrator:
 
 
 def main(argv=None, home=None):
-    parser = argparse.ArgumentParser(description="完整迁移与回退；不触发业务执行")
+    parser = argparse.ArgumentParser(description="Complete migration and rollback without triggering business execution")
     parser.add_argument("action", choices=("runtime", "preview", "apply", "status", "rollback"))
     parser.add_argument("--python", type=Path)
     parent = Path(__file__).resolve().parents[2].parent
@@ -454,13 +454,13 @@ def main(argv=None, home=None):
     layout = Layout.resolve(home)
     if args.action == "runtime":
         if args.python is None:
-            raise ConfigError("runtime需要--python指定既有3.15解释器")
+            raise ConfigError("runtime requires --python pointing to an existing 3.15 interpreter")
         result = setup_runtime(layout, args.python)
     elif args.action == "status":
         result = read_json(layout.migration) if layout.migration.exists() else {"status": "not_migrated"}
     else:
         if home and args.action in {"apply", "rollback"} and args.user_root is None:
-            raise ConfigError("隔离--home迁移必须显式--user-root；不修改真实用户服务")
+            raise ConfigError("Isolated --home migration requires explicit --user-root; real user services remain unchanged")
         migration = Migrator(layout, args.tc_root, args.tg_root, user_root=args.user_root)
         if args.action == "preview":
             result = migration.preview()

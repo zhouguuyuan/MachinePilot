@@ -1,4 +1,4 @@
-"""开源交付的可运行示例、许可和本地文档链接。"""
+"""Runnable open-source examples, licenses, and local documentation links."""
 from pathlib import Path
 import re
 import tomllib

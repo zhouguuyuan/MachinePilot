@@ -9,14 +9,14 @@ import { GettingStarted } from './onboarding'
 import './style.css'
 
 const navigation = [
-  { id: 'overview', title: '总览', en: 'Overview', icon: LayoutDashboard, description: '主机与维护任务，一处看清。' },
-  { id: 'resources', title: '资源', en: 'Resources', icon: FolderOpen, description: '按资源声明策略、授权和执行边界。' },
-  { id: 'automations', title: '自动化', en: 'Automations', icon: CalendarClock, description: '触发有来源，调度有唯一 owner。' },
-  { id: 'plugins', title: '插件', en: 'Plugins', icon: Box, description: '八类管理能力，以及你安装的扩展。' },
-  { id: 'marketplace', title: '扩展市场', en: 'Marketplace', icon: Store, description: '明确来源、固定版本、按需授权。' },
-  { id: 'runtimes', title: '运行时', en: 'Runtimes', icon: Cpu, description: '独立选择 Harness 与模型 provider。' },
-  { id: 'activity', title: '活动', en: 'Activity', icon: Activity, description: '真实记录、部分失败与可恢复操作。' },
-  { id: 'settings', title: '设置', en: 'Settings', icon: Settings, description: '本地配置、后台状态与数据位置。' },
+  { id: 'overview', title: 'Overview', icon: LayoutDashboard, description: 'Your host and maintenance tasks in one place.' },
+  { id: 'resources', title: 'Resources', icon: FolderOpen, description: 'Declare policies, permissions, and execution boundaries per resource.' },
+  { id: 'automations', title: 'Automations', icon: CalendarClock, description: 'Traceable triggers and one scheduling owner.' },
+  { id: 'plugins', title: 'Plugins', icon: Box, description: 'Eight management capabilities and your installed extensions.' },
+  { id: 'marketplace', title: 'Marketplace', icon: Store, description: 'Known sources, pinned versions, and explicit permissions.' },
+  { id: 'runtimes', title: 'Runtimes', icon: Cpu, description: 'Choose Harness and model providers independently.' },
+  { id: 'activity', title: 'Activity', icon: Activity, description: 'Actual records, partial failures, and recoverable operations.' },
+  { id: 'settings', title: 'Settings', icon: Settings, description: 'Local configuration, background status, and data locations.' },
 ]
 function currentPage() { const id = location.hash.slice(1) || 'overview'; return navigation.some(p => p.id === id) ? id : 'overview' }
 
@@ -36,7 +36,7 @@ function App() {
   useEffect(() => { void refresh(); const change = () => setPage(currentPage()); window.addEventListener('hashchange', change); return () => window.removeEventListener('hashchange', change) }, [refresh])
   useEffect(() => {
     const events = new EventSource('/api/events')
-    events.addEventListener('activity', (event) => { try { const values = JSON.parse((event as MessageEvent).data); setData(old => ({ ...old, activity: values, ...(old.overview ? { overview: { ...old.overview, activity: values.slice(0, 10) } } : {}) })) } catch { setError('活动流格式错误；点击刷新重新读取') } })
+    events.addEventListener('activity', (event) => { try { const values = JSON.parse((event as MessageEvent).data); setData(old => ({ ...old, activity: values, ...(old.overview ? { overview: { ...old.overview, activity: values.slice(0, 10) } } : {}) })) } catch { setError('Invalid activity stream format; refresh to reload') } })
     return () => events.close()
   }, [])
   useEffect(() => { if (!toast) return; const id = setTimeout(() => setToast(''), 6000); return () => clearTimeout(id) }, [toast])
@@ -47,11 +47,11 @@ function App() {
   }, [page])
   const go = (id: string) => { location.hash = id }
   const refreshed = () => refresh()
-  const addHealth = () => { setWizardDefaults({ id: 'host', name: '只读主机健康' }); setWizard(true) }
+  const addHealth = () => { setWizardDefaults({ id: 'host', name: 'Read-only host health' }); setWizard(true) }
   const addResource = () => { setWizardDefaults(undefined); setWizard(true) }
-  return <div className="app-shell"><a className="skip-link" href="#main">跳到主要内容</a><aside className="sidebar"><a className="brand" href="#overview"><span className="brand-symbol"><ShieldCheck size={25} /></span><span>MachinePilot<small>本地维护工作台</small></span></a><nav aria-label="主导航">{navigation.map(n => { const Icon = n.icon; return <a key={n.id} href={'#' + n.id} aria-current={page === n.id ? 'page' : undefined}><Icon size={19} /><span>{n.title}<small>{n.en}</small></span></a> })}</nav><div className="sidebar-foot"><span className="local-dot" />仅本机访问<p>策略持久化，权限按资源。<br />没有授权，不替你执行。</p></div></aside><div className="workspace"><div className="topbar"><span><span className="connection-dot" />本地控制台</span><span>127.0.0.1 <ShieldCheck size={14} /></span></div><main id="main"><header className="page-heading"><div><h1>{selected.title}</h1><p>{selected.description}</p></div><button onClick={refreshed} aria-label="刷新数据"><RefreshCw size={16} />刷新</button></header><ErrorLine error={error} />
-    {loading && <div className="loading" role="status">正在读取本机策略与运行事实…</div>}
-    {!loading && !data.resources && <div className="empty"><h2>无法读取本地平台</h2><p>确认服务已启动，检查上方具体错误，然后刷新。不会用演示数据替代。</p><button onClick={refreshed}>重新读取</button></div>}
+  return <div className="app-shell"><a className="skip-link" href="#main">Skip to main content</a><aside className="sidebar"><a className="brand" href="#overview"><span className="brand-symbol"><ShieldCheck size={25} /></span><span>MachinePilot<small>Local maintenance workbench</small></span></a><nav aria-label="Main navigation">{navigation.map(n => { const Icon = n.icon; return <a key={n.id} href={'#' + n.id} aria-current={page === n.id ? 'page' : undefined}><Icon size={19} /><span>{n.title}</span></a> })}</nav><div className="sidebar-foot"><span className="local-dot" />Local access only<p>Persistent policies. Per-resource permissions.<br />Execution requires your authorization.</p></div></aside><div className="workspace"><div className="topbar"><span><span className="connection-dot" />Local console</span><span>127.0.0.1 <ShieldCheck size={14} /></span></div><main id="main"><header className="page-heading"><div><h1>{selected.title}</h1><p>{selected.description}</p></div><button onClick={refreshed} aria-label="Refresh data"><RefreshCw size={16} />Refresh</button></header><ErrorLine error={error} />
+    {loading && <div className="loading" role="status">Loading local policies and execution records…</div>}
+    {!loading && !data.resources && <div className="empty"><h2>Cannot load the local platform</h2><p>Check that the service is running, inspect the error above, then refresh. Demo data will not replace missing results.</p><button onClick={refreshed}>Reload</button></div>}
     {data.resources && <>
       {data.resources.length === 0 && ['overview', 'resources'].includes(page) && <GettingStarted plugins={data.plugins} refresh={refreshed} addHealth={addHealth} />}
       {page === 'overview' && <Overview data={data.overview} plugins={data.plugins} resources={data.resources} select={id => { setFilter(id); go('resources') }} activity={() => go('activity')} />}
@@ -63,7 +63,7 @@ function App() {
       {page === 'activity' && <ActivityPage values={data.activity} refresh={refreshed} notify={setToast} />}
       {page === 'settings' && <SettingsPage data={data.settings} refresh={refreshed} notify={setToast} />}
     </>}
-    </main><footer className="main-footer"><span>MachinePilot / 本地优先</span><span><CircleHelp size={14} />未知状态如实保留；预览不会替代执行验收。</span></footer></div>{wizard && <ResourceWizard plugins={data.plugins ?? []} defaults={wizardDefaults} onClose={() => setWizard(false)} onSaved={() => { setFilter(''); go('resources'); refreshed() }} />}{detail && <ResourceDetail resource={detail} onClose={() => setDetail(null)} refresh={refreshed} notify={setToast} />}{toast && <div className="toast" role="status">{toast}</div>}</div>
+    </main><footer className="main-footer"><span>MachinePilot / Local-first</span><span><CircleHelp size={14} />Unknown states stay unknown. Previews do not establish execution success.</span></footer></div>{wizard && <ResourceWizard plugins={data.plugins ?? []} defaults={wizardDefaults} onClose={() => setWizard(false)} onSaved={() => { setFilter(''); go('resources'); refreshed() }} />}{detail && <ResourceDetail resource={detail} onClose={() => setDetail(null)} refresh={refreshed} notify={setToast} />}{toast && <div className="toast" role="status">{toast}</div>}</div>
 }
 
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)

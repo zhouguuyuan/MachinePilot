@@ -36,7 +36,7 @@ def test_legacy_clean_state_page_validation_and_real_enroll(tmp_path,cache_root)
         assert client.post('/api/enroll',json={'root':str(root)}).status_code==403
         assert client.post('/api/resources',headers=headers,json={'resource':{}}).status_code==403
         page=client.get('/legacy/clean')
-        assert page.status_code==200 and '清理工作台' in page.text
+        assert page.status_code==200 and 'Clean workbench' in page.text
         assert "script-src 'unsafe-inline'" in page.headers['content-security-policy']
         assert "script-src 'self'" in client.get('/resources').headers['content-security-policy']
         result=client.post('/api/enroll',headers=headers,json={'root':str(root),'register':True})

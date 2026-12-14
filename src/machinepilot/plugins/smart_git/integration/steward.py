@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Baton 的本机入口：发现／策略配置／隔离快照／定时驱动，不复制发布状态机。"""
+"""Local Baton entry point for discovery, policy configuration, isolated snapshots, and scheduling; reuses the publication state machine."""
 from __future__ import annotations
 
 import argparse
@@ -44,8 +44,8 @@ def command(args, *, cwd=None, data=None, timeout=60, check=True):
     result = subprocess.run(args, cwd=cwd, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             timeout=timeout, env=os.environ.copy())
     if check and result.returncode:
-        # 不回显命令参数或 stderr：可能含 remote、凭据或私有文件内容。
-        raise RuntimeError(f"{Path(str(args[0])).name} 失败，退出码 {result.returncode}")
+        # Do not echo command arguments or stderr; they may contain remotes, credentials, or private file content.
+        raise RuntimeError(f"{Path(str(args[0])).name} failed with exit code {result.returncode}")
     return result
 
 
@@ -126,13 +126,13 @@ def policy_for(record):
     return {"id": slug, "source": record["path"], "base_branch": branch,
             "github": record["github_repo"], "mode": "disabled" if excluded else "review", "test_command": "",
             "auto_merge": False, "scan_areas": ["."],
-            "reason": "模型／凭据基础设施或禁止保留会话内容，暂不自动调用" if excluded else "初始仅审查；未将发现等同发布授权"}
+            "reason": "Model/credential infrastructure or session-retention restrictions prevent automatic invocation" if excluded else "Review-only by default; discovery does not authorize publication"}
 
 
 def initialize():
     found = scan_inventory()
     incomplete = bool(found["truncated"] or found["errors"])
-    # 不可读目录保持未知；不重试提权，也不阻断已确认仓库的只读审查。
+    # Unreadable directories remain unknown; do not retry with elevated privileges or block read-only review of confirmed repositories.
     existing = {}
     settings = {"scan_interval_hours": 6, "max_repositories_per_run": 2, "paused": False}
     path = CONFIG / "policy.json"
@@ -147,7 +147,7 @@ def initialize():
             continue
         candidate = policy_for(record)
         slug = candidate["id"]
-        # 首选实际开发根而非 HOME 的备用 clone；不重复建立同一远端的发布队列。
+        # Prefer actual development roots over spare HOME clones; avoid duplicate publication queues for one remote.
         if slug in seen:
             continue
         seen.add(slug)
@@ -208,13 +208,13 @@ def render_config(policies, *, publishing=False):
             continue
         native_sandbox = policy.get("native_sandbox", True)
         if type(native_sandbox) is not bool:
-            raise ValueError("native_sandbox 必须是显式布尔值")
+            raise ValueError("native_sandbox must be an explicit boolean")
         entry = copy.deepcopy(template)
         slug = policy["id"]
         verify_hook = ""
         if publishing:
             if policy["mode"] != "maintain" or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", slug):
-                raise ValueError("发布配置只允许明确登记的维护仓库")
+                raise ValueError("Publication configuration accepts only explicitly registered maintenance repositories")
             wrapper = CONFIG / "verify" / (slug + ".sh")
             from machinepilot.layout import launch_argv
             argv = launch_argv('git', 'verify', '--repo', slug, '--worktree', python=RUNTIME)
@@ -232,14 +232,14 @@ def render_config(policies, *, publishing=False):
                      prompt_notes={})
         repos.append(entry)
     if not repos:
-        raise RuntimeError("没有可验证提交和分支的仓库")
+        raise RuntimeError("No repository has a verifiable commit and branch")
     data["repos"] = repos
     text = toml_text(data)
     write_text(CONFIG / ("publish-baton.toml" if publishing else "baton.toml"), text)
 
 
 def environment():
-    # 认证仍由原配置所有者管理；不复制配置，也不输出密钥。
+    # Authentication remains with its original configuration owner; do not copy configuration or output keys.
     settings = json.loads((HOME / ".claude/settings.json").read_text())
     allowed = {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "ANTHROPIC_MODEL",
                "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
@@ -263,26 +263,26 @@ def resources():
         memory[key] = int(value.split()[0]) * 1024
     reasons = []
     if free_disk < 8 * 1024**3:
-        reasons.append("可用磁盘不足 8 GiB")
+        reasons.append("Less than 8 GiB disk space available")
     if memory["MemAvailable"] < 2 * 1024**3:
-        reasons.append("可用 RAM 不足 2 GiB")
+        reasons.append("Less than 2 GiB RAM available")
     if memory.get("SwapTotal", 0) and memory["SwapFree"] < memory["SwapTotal"] * 0.1:
-        reasons.append("swap 接近用尽")
+        reasons.append("Swap is nearly full")
     if os.getloadavg()[0] > (os.cpu_count() or 1):
-        reasons.append("负载超过逻辑 CPU 数")
+        reasons.append("Load exceeds the logical CPU count")
     owned = [STATE / name for name in ("clones", "worktrees", "ctx", "scratch", "publish") if (STATE / name).exists()]
     size = 0
     if owned:
         sizes = command(["du", "-sk", *map(str, owned)], timeout=15).stdout.decode().splitlines()
         size = sum(int(row.split()[0]) * 1024 for row in sizes)
     if size >= 2 * 1024**3:
-        reasons.append("独占工作区达到 2 GiB 暂停阈值；不自动删除任务或用户数据")
+        reasons.append("Owned worktree reached the 2 GiB pause threshold; tasks and user data will not be deleted automatically")
     return {"disk_free_bytes": free_disk, "memory_available_bytes": memory["MemAvailable"],
             "workspace_bytes": size, "blocked": reasons}
 
 
 def instruction_context(policy):
-    """宿主提供确定的指令文件；模型不必探索工作区以外的目录。"""
+    """The host supplies explicit instruction files; the model need not explore outside its worktree."""
     source = Path(policy["source"]).resolve()
     directories = [p for p in reversed((source, *source.parents)) if p == source or (p.is_relative_to(HOME) and p != HOME)]
     files = [HOME / ".claude/CLAUDE.md"]
@@ -293,7 +293,7 @@ def instruction_context(policy):
             sections.append(f"\n## {file}\n\n" + file.read_text())
     text = "\n".join(sections)
     if len(text.encode()) > 128 * 1024:
-        raise RuntimeError("适用指令超过 128 KiB；不截断指令，不启动模型")
+        raise RuntimeError("Applicable instructions exceed 128 KiB; instructions are not truncated and the model is not started")
     return text
 
 
@@ -302,15 +302,15 @@ def input_version(policy):
     head = git(source, "rev-parse", "HEAD").stdout.decode().strip()
     patch = git(source, "diff", "--no-ext-diff", "--no-textconv", "--binary", "HEAD", timeout=30).stdout
     if len(patch) > 8 * 1024**2:
-        raise RuntimeError("跟踪文件未提交差异超过 8 MiB，保留原仓库并跳过，不静默漏审")
-    # 仅用于增量审查缓存；不是验收签名或完整性清单。
+        raise RuntimeError("Uncommitted tracked changes exceed 8 MiB; preserve the original repository and skip explicitly rather than silently omit review")
+    # Used only for incremental review caching, not acceptance signatures or integrity manifests.
     digest = hashlib.blake2b(head.encode() + patch, digest_size=16)
     digest.update(instruction_context(policy).encode())
     return head, patch, digest.hexdigest()
 
 
 def snapshot(policy, invocation, patch=None, *, source_head=None):
-    """只在 owned clone 做操作；包含跟踪文件的未提交改动，不复制未跟踪文件或密钥。"""
+    """Operate only on owned clones; include uncommitted tracked changes without copying untracked files or keys."""
     source = Path(policy["source"])
     clone = invocation.dirs.clone
     branch = invocation.repo.base_branch
@@ -322,15 +322,15 @@ def snapshot(policy, invocation, patch=None, *, source_head=None):
     git(clone, "-c", "protocol.file.allow=always", "fetch", "--depth=1", "--no-tags",
         source.as_uri(), "+HEAD:refs/remotes/local/source", timeout=90)
     if source_head and git(clone, "rev-parse", "refs/remotes/local/source").stdout.decode().strip() != source_head:
-        raise RuntimeError("源 HEAD 在快照期间发生变化；本轮不审查混合版本")
+        raise RuntimeError("Source HEAD changed during snapshot creation; mixed versions will not be reviewed in this round")
     git(clone, "checkout", "--detach", "--force", "refs/remotes/local/source")
     if patch is None:
         _, patch, _ = input_version(policy)
     if patch:
         git(clone, "apply", "--index", "--binary", "-", data=patch)
         git(clone, "-c", "user.name=Local Review", "-c", "user.email=local@localhost", "commit", "-q",
-            "-m", "本机跟踪文件的只读审查快照")
-    # 把未跟踪但明确存在的根指令带入只读快照，绝不复制任意 untracked 内容。
+            "-m", "Read-only review snapshot of locally tracked files")
+    # Include explicitly present untracked root instructions in the read-only snapshot, never arbitrary untracked content.
     changed_instructions = []
     for filename in ("CLAUDE.md", "AGENTS.md"):
         original = source / filename
@@ -341,8 +341,8 @@ def snapshot(policy, invocation, patch=None, *, source_head=None):
                 changed_instructions.append(filename)
     if changed_instructions:
         git(clone, "add", "--", *changed_instructions)
-        git(clone, "-c", "user.name=Local Review", "-c", "user.email=local@localhost", "commit", "-q", "-m", "保留本机有效仓库指令")
-    # 即使密钥被误跟踪，也不把常见凭据文件放进模型可读的扫描 worktree。
+        git(clone, "-c", "user.name=Local Review", "-c", "user.email=local@localhost", "commit", "-q", "-m", "Preserve effective local repository instructions")
+    # Exclude common credential files from model-readable scan worktrees even when accidentally tracked.
     tracked = git(clone, "ls-files", "-z").stdout.decode().split("\0")
     secrets = [name for name in tracked if name and (
         any(part.startswith(".env") or part in (".ssh", ".aws") for part in Path(name).parts)
@@ -351,7 +351,7 @@ def snapshot(policy, invocation, patch=None, *, source_head=None):
     if secrets:
         git(clone, "rm", "-q", "-f", "--", *secrets)
         git(clone, "-c", "user.name=Local Review", "-c", "user.email=local@localhost", "commit", "-q",
-            "-m", "从模型可读快照排除常见凭据文件")
+            "-m", "Exclude common credential files from model-readable snapshots")
     head = git(clone, "rev-parse", "HEAD").stdout.decode().strip()
     git(clone, "update-ref", "refs/remotes/origin/" + branch, head)
     git(clone, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/" + branch)
@@ -363,18 +363,18 @@ def run_one(policy, config, *, force=False, interval_hours=6):
         return {"repository": policy["id"], "status": "disabled", "reason": policy["reason"]}
     if policy["mode"] == "maintain":
         if not policy.get("allowed_paths") or not policy.get("validation", {}).get("commands"):
-            raise RuntimeError("维护模式缺少明确的发布路径和宿主验证策略")
+            raise RuntimeError("Maintenance mode requires explicit publication paths and a host verification policy")
         publisher = module("local_publish_driver", ROOT / "integration/publish.py")
         return publisher.run(policy, sys.modules[__name__], force=force, interval_hours=interval_hours)
     if policy["mode"] != "review":
-        raise RuntimeError("未知仓库模式；只允许 disabled／review／maintain")
+        raise RuntimeError("Unknown repository mode; only disabled/review/maintain are allowed")
     from baton import initialization, local, scan, session, statefile
     invocation = session.create(config, repo=policy["id"])
     session.bind(invocation)
     receipt = invocation.dirs.state / "local-scan.json"
     previous = json.loads(receipt.read_text()) if receipt.exists() else {}
     if previous.get("status") == "blocked":
-        return {"repository": policy["id"], "status": "blocked", "attempted": False, "reason": "上次权限拒绝已冻结任务，等待明确处理，不自动重放"}
+        return {"repository": policy["id"], "status": "blocked", "attempted": False, "reason": "A previous permission denial froze this task; explicit resolution is required without automatic replay"}
     source_head, patch, input_key = input_version(policy)
     if not force and previous.get("status") == "reviewed" and previous.get("input_key") == input_key and time.time() - previous.get("time", 0) < interval_hours * 3600:
         return {"repository": policy["id"], "status": "unchanged_recently_reviewed"}
@@ -387,7 +387,7 @@ def run_one(policy, config, *, force=False, interval_hours=6):
     outcome, draft = scan.scan_area(invocation, index, areas[index])
     result = {"repository": policy["id"], "source_head": source_head, "snapshot_head": snapshot_head, "input_key": input_key,
               "outcome": outcome, "draft": draft, "time": time.time(), "next_area": index + 1,
-              "scope": "跟踪文件及适用指令；排除常见凭据文件及其他未跟踪文件", "status": "failed"}
+              "scope": "Tracked files and applicable instructions, excluding common credential files and other untracked files", "status": "failed"}
     if outcome and "permission_denied" in outcome:
         result["status"] = "blocked"
     elif outcome and (outcome.startswith("SCAN: none") or (outcome.startswith("SCAN: found") and draft)):
@@ -449,7 +449,7 @@ def main(argv=None):
     if args.action in ("pause", "resume"):
         policy["paused"] = args.action == "pause"
         write_json(path, policy)
-        print("已暂停" if policy["paused"] else "已恢复")
+        print("Paused" if policy["paused"] else "Resumed")
         return 0
     loader.load_baton()
     from baton.config import load
@@ -464,7 +464,7 @@ def main(argv=None):
     selected = [p for p in policy["repositories"] if (not args.repo or p["id"] == args.repo)
                 and (args.repo or p["mode"] != "disabled")]
     if args.repo and not selected:
-        raise RuntimeError("仓库未登记，不允许隐式新增发布目标")
+        raise RuntimeError("Repository is unregistered; publication targets cannot be added implicitly")
     if args.dry_run:
         print(json.dumps({"paused": policy["paused"], "planned": selected, "resources": resources()}, ensure_ascii=False, indent=2))
         return 0
@@ -472,10 +472,10 @@ def main(argv=None):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            print("已有本机维护任务运行，本轮跳过")
+            print("A local maintenance task is already running; skipping this round")
             return 0
         if policy["paused"]:
-            print("已暂停，不启动模型调用")
+            print("Paused; no model call started")
             return 0
         from datetime import datetime
         from baton import log_retention
@@ -488,12 +488,12 @@ def main(argv=None):
         if info["blocked"]:
             print(json.dumps(info, ensure_ascii=False))
             return 75
-        # 尚未审查的仓库优先，避免固定排序导致靠后的仓库饥饿。
+        # Prioritize unreviewed repositories so fixed ordering does not starve later repositories.
         def last_scan(p):
             file = STATE / "repos" / p["id"] / ("local-maintenance.json" if p["mode"] == "maintain" else "local-scan.json")
             return file.stat().st_mtime if file.exists() else 0
         selected.sort(key=last_scan)
-        # 给一个既有维护任务保留首位，其余仍按最久未审查排序，避免新扫描挤掉 PR 恢复。
+        # Reserve the first slot for one existing maintenance task; order others by oldest review so new scans do not displace PR recovery.
         for entry in selected:
             repo_state = STATE / "repos" / entry["id"]
             receipt = repo_state / "remote-scan.json"
@@ -518,7 +518,7 @@ def main(argv=None):
                 if entry["mode"] != "maintain":
                     write_json(STATE / "repos" / entry["id"] / "local-scan.json", result)
             if entry["mode"] == "maintain":
-                # 只记录本轮结果；绝不覆盖包含 issue 创建意图的 remote-scan。
+                # Record only this round; never overwrite remote-scan records containing issue-creation intent.
                 write_json(STATE / "repos" / entry["id"] / "local-maintenance.json", {**result, "time": time.time()})
             print(json.dumps(result, ensure_ascii=False), flush=True)
             failed |= result["status"] == "failed" or (result["status"] == "blocked" and (result.get("attempted", True) or bool(args.repo)))

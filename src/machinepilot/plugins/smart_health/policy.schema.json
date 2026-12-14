@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "计算机健康",
+  "title": "Computer health",
   "type": "object",
   "additionalProperties": false,
   "properties": {

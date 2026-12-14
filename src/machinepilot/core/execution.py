@@ -1,4 +1,4 @@
-"""同一队列供 CLI/API/调度使用；隔离失败不降级宿主执行。"""
+"""CLI/API/scheduling share one queue; isolation failures never fall back to host execution."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext, ExitStack
 import json
@@ -47,7 +47,7 @@ class Executor:
                 'runtime_specs':{'runtimes':runtimes,'providers':providers},'runtime_extensions':extensions}
 
     def _sandbox(self,resource,directory,*,write=False):
-        if not shutil.which('bwrap'):raise ConfigError('缺少 bwrap；不降级为无隔离插件执行')
+        if not shutil.which('bwrap'):raise ConfigError('bwrap is missing; unisolated plugin execution is forbidden')
         args=['bwrap','--die-with-parent','--unshare-pid','--unshare-ipc','--unshare-uts','--new-session']
         if not resource.permissions.network:args+=['--unshare-net']
         for value in ('/usr','/bin','/lib','/lib64'):
@@ -75,9 +75,9 @@ class Executor:
             for value in dict.fromkeys(writes):
                 path=Path(value)
                 if not path.exists():
-                    raise ConfigError('worker 写入范围必须有已存在的授权挂载点；将目标放入明确授权的既有父目录：'+value)
-                if path.resolve()!=path.absolute():raise ConfigError('写入挂载点含符号链接')
-                if code.is_relative_to(path) or prefix.is_relative_to(path):raise ConfigError('资源写范围包含平台代码/运行环境，拒绝自修改')
+                    raise ConfigError('Worker writes require an existing authorized mount; place targets inside an explicitly authorized existing parent: '+value)
+                if path.resolve()!=path.absolute():raise ConfigError('Writable mount contains a symlink')
+                if code.is_relative_to(path) or prefix.is_relative_to(path):raise ConfigError('Resource write scope includes platform code/runtime; self-modification refused')
                 args+=['--bind',value,value]
         args+=['--bind',str(state),str(state)]
         for name in ('restic','uv','node','npm','git','docker','claude','codex','opencode'):
@@ -96,13 +96,13 @@ class Executor:
         if not selected.get('extension'):return None
         runtime_directory=self.catalog.directory(selected['extension'])
         extension_manifest=manifest_at(runtime_directory)
-        if extension_manifest.type!='runtime-provider':raise ConfigError('所选扩展不是 runtime-provider')
+        if extension_manifest.type!='runtime-provider':raise ConfigError('Selected extension is not a runtime-provider')
         from jsonschema import Draft202012Validator
         from machinepilot.config import read_json
         if not Draft202012Validator(read_json(runtime_directory/'policy.schema.json')).is_valid(selected.get('config',{})):
-            raise ConfigError('Runtime 扩展配置不符合 Schema')
+            raise ConfigError('Runtime extension configuration does not match its Schema')
         for permission in extension_manifest.permissions:
-            if getattr(resource.permissions,permission,None) is not True:raise ConfigError('Runtime 扩展所需资源权限未授权：'+permission)
+            if getattr(resource.permissions,permission,None) is not True:raise ConfigError('Required Runtime extension resource permission not granted: '+permission)
         config_ref=selected.get('config',{}).get('api_key_env')
         if config_ref and config_ref in os.environ:env[config_ref]=os.environ[config_ref]
         selected=dict(selected);selected.pop('extension')
@@ -113,13 +113,13 @@ class Executor:
 
     def call(self,resource,operation,*,run_id='preview',cancel_event=None,execution_pin=None,**extra):
         if execution_pin is not None and self._pin(resource)!=execution_pin:
-            raise ConfigError('插件或 Runtime/provider 版本已变化，请重新预览')
+            raise ConfigError('Plugin or Runtime/provider version changed; preview again')
         directory=Path(execution_pin['directory']) if execution_pin else self.catalog.directory(resource.plugin)
         manifest=manifest_at(directory)
         builtin=directory.is_relative_to(Path(__file__).resolve().parents[1]/'plugins')
         request=self._request(resource,operation,run_id,**extra)
         if execution_pin is not None:
-            # 请求可在扩展解析时修改，不能修改队列持久化的版本快照。
+            # Extension resolution may modify requests, but must not mutate the persisted queue version snapshot.
             request['runtime_specs']=json.loads(json.dumps(execution_pin['runtime_specs']))
         if builtin and resource.plugin=='smart-health':
             from machinepilot.plugins.smart_health.engine import collect
@@ -128,7 +128,7 @@ class Executor:
             from machinepilot.plugins.smart_workspace.engine import host_ports
             request['host_ports']=host_ports(resource.path)
         state=self._private_state(resource);state.mkdir(parents=True,exist_ok=True,mode=0o700)
-        # 主机上的进程上下文不外泄给插件，凭据只给明确选择的内置 Runtime/备份适配器。
+        # Do not leak host process context to plugins; provide credentials only to explicitly selected built-in Runtime/backup adapters.
         env={key:value for key,value in os.environ.items() if key in {'PATH','LANG','LC_ALL','SSL_CERT_FILE','SSL_CERT_DIR'}}
         env['PYTHONDONTWRITEBYTECODE']='1'
         if builtin:
@@ -158,7 +158,7 @@ class Executor:
                 runtime_directory=self._resolve_runtime(resource,request,extra.get('phase','operate'),env)
             except ConfigError as error:
                 if resource.plugin!='smart-health':raise
-                request['runtime_error']=str(error)  # 诊断不可用不能阻断指标生产。
+                request['runtime_error']=str(error)  # Unavailable diagnostics must not block metric production.
         command=[sys.executable,'-I',str(directory/manifest.entrypoint)]
         sandbox=self._sandbox(resource,directory,write=operation in {'execute','undo'})
         if runtime_directory:sandbox+=['--ro-bind',str(runtime_directory),str(runtime_directory)]
@@ -183,9 +183,9 @@ class Executor:
             result=run_worker([*sandbox,'--',*command],input_text=json.dumps(request,ensure_ascii=False,allow_nan=False),env=env,
                                timeout=resource.schedule.timeout_seconds,max_output_bytes=4*1024*1024,cancel_event=cancel_event)
         try:envelope=parse_json(result['stdout'])
-        except ValueError as error:raise ConfigError('worker 没有返回合法 JSON：'+result['stderr'][-1500:]) from error
+        except ValueError as error:raise ConfigError('Worker did not return valid JSON: '+result['stderr'][-1500:]) from error
         if result['returncode'] or not envelope.get('ok'):
-            raise ConfigError(envelope.get('error','插件执行失败'))
+            raise ConfigError(envelope.get('error','Plugin execution failed'))
         return envelope['result']
 
     def plan(self,resource_id,action='operate'):
@@ -193,7 +193,7 @@ class Executor:
         self.catalog.validate_policy(resource.plugin,resource.policy)
         pin=self._pin(resource)
         proposal=ActionPlan.model_validate(self.call(resource,'plan',action=action,execution_pin=pin))
-        if self._pin(resource)!=pin:raise ConfigError('预览期间插件或 Runtime/provider 变化，请重试预览')
+        if self._pin(resource)!=pin:raise ConfigError('Plugin or Runtime/provider changed during preview; preview again')
         proposal.preview_id=secrets.token_urlsafe(24)
         with State(self.layout.paths.state) as state:
             state.set('preview:'+resource_id,proposal.model_dump(mode='json'))
@@ -202,36 +202,36 @@ class Executor:
 
     def submit(self,resource_id,*,action='operate',plan=None,source_run=None):
         resource=self.registry.get(resource_id)
-        if not resource.enabled and not source_run:raise ConfigError('资源尚未启用')
+        if not resource.enabled and not source_run:raise ConfigError('Resource is disabled')
         self.catalog.validate_policy(resource.plugin,resource.policy)
         pin=self._pin(resource)
         if source_run:
             with State(self.layout.paths.state) as state:
                 source=state.db.execute('SELECT r.*,q.request FROM runs r JOIN run_requests q ON q.run_id=r.id WHERE r.id=?',(source_run,)).fetchone()
             if not source or source['resource_id']!=resource_id or source['action']=='undo':
-                raise ConfigError('撤销来源不属于该资源的原执行记录')
+                raise ConfigError('Undo source is not an original execution record for this resource')
             result=json.loads(source['result']) if source['result'] else {}
             original=json.loads(source['request'])['resource']
             if not result.get('undo_available') or source['status'] in {'pending','running'}:
-                raise ConfigError('该运行没有可用撤销记录')
+                raise ConfigError('This run has no available undo record')
             if (original['path'],original['plugin'])!=(resource.path,resource.plugin):
-                raise ConfigError('资源路径或插件已变化，不能将旧撤销记录应用到新资源')
+                raise ConfigError('Resource path or plugin changed; old undo records cannot be applied to the new resource')
             required={'smart-clean':['restore'],'smart-organizer':['restore','write'],'smart-dependency':['restore','dependency_update']}.get(resource.plugin)
-            if required is None:raise ConfigError('此插件不支持通用撤销')
+            if required is None:raise ConfigError('This plugin does not support generic undo')
             if resource.plugin=='smart-clean' and original['policy'].get('mode')=='archive':required.append('write')
             proposal=ActionPlan(resource_id=resource.id,plugin=resource.plugin,action='undo',configuration=resource.model_dump(mode='json'),required_permissions=required)
         else:
             proposal=ActionPlan.model_validate(plan) if plan else self.plan(resource_id,action)
             with State(self.layout.paths.state) as state:
                 if state.get('preview:'+resource_id)!=proposal.model_dump(mode='json'):
-                    raise ConfigError('计划不是当前执行器生成的有效预览，请重新预览')
+                    raise ConfigError('Plan is not a valid preview generated by the current executor; preview again')
                 if state.get('preview-pin:'+resource_id)!=pin:
-                    raise ConfigError('预览后的插件或 Runtime/provider 已变化，请重新预览')
-            if proposal.action!=action:raise ConfigError('动作与预览不匹配')
-        if proposal.configuration!=resource.model_dump(mode='json'):raise ConfigError('配置已变化，不能执行旧计划')
-        if proposal.status not in {'ready','unchanged'}:raise ConfigError('计划被阻断：'+'; '.join(proposal.warnings))
+                    raise ConfigError('Plugin or Runtime/provider changed after preview; preview again')
+            if proposal.action!=action:raise ConfigError('Action does not match the preview')
+        if proposal.configuration!=resource.model_dump(mode='json'):raise ConfigError('Configuration changed; the old plan cannot run')
+        if proposal.status not in {'ready','unchanged'}:raise ConfigError('Plan blocked: '+'; '.join(proposal.warnings))
         for permission in proposal.required_permissions:
-            if getattr(resource.permissions,permission,None) is not True:raise ConfigError('未授权：'+permission)
+            if getattr(resource.permissions,permission,None) is not True:raise ConfigError('Permission not granted: '+permission)
         request={'resource':resource.model_dump(mode='json'),'plan':proposal.model_dump(mode='json'),'source_run':source_run,'execution_pin':pin}
         with State(self.layout.paths.state) as state:
             run_id=state.queue(resource_id,'undo' if source_run else action,request,unique=True)
@@ -249,10 +249,10 @@ class Executor:
                 if request is None:return
                 resource=Resource.model_validate(request['resource'])
                 current=self.registry.get(resource.id)
-                if current!=resource:raise ConfigError('排队期间配置已变化，任务取消执行')
+                if current!=resource:raise ConfigError('Configuration changed while queued; task execution cancelled')
                 pin=request.get('execution_pin')
                 if pin is None or self._pin(resource)!=pin:
-                    raise ConfigError('排队任务缺少有效插件/Runtime 版本快照或版本已变化，请重新预览')
+                    raise ConfigError('Queued task lacks a valid plugin/Runtime version snapshot or its version changed; preview again')
                 required=set(request['plan']['required_permissions'])
                 source_write=bool(required & {'write','trash','archive','dependency_update'}) or bool(request.get('source_run'))
                 paths={value:False for value in [resource.path,*resource.permissions.read_paths] if value}

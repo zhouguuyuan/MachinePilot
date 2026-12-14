@@ -1,4 +1,4 @@
-"""只读关联开发资源；年龄不等于任务完成，不直接删除或整合。"""
+"""Associate development resources read-only; age is not task completion, and nothing is deleted or consolidated directly."""
 import json
 from pathlib import Path
 import time
@@ -20,7 +20,7 @@ def host_ports(root):
                     if len(values)>=256:break
             except (psutil.Error,OSError):unknown=True
     except (psutil.Error,OSError):unknown=True
-    if unknown:values.append({'status':'unavailable','reason':'部分监听连接无法读取进程归属，未当作该工作空间端口'})
+    if unknown:values.append({'status':'unavailable','reason':'Some listeners lack readable process ownership and were not attributed to this workspace'})
     return values
 
 
@@ -44,7 +44,7 @@ def discover(resource, context):
             for path in directory.iterdir():
                 entry_count+=1
                 if entry_count>policy.get('max_entries',20000) or time.monotonic()>deadline:
-                    return {'status':'incomplete','projects':projects,'environments':environments,'errors':errors,'proposals':proposals,'reason':'目录项/时间预算耗尽','examined_directories':visited}
+                    return {'status':'incomplete','projects':projects,'environments':environments,'errors':errors,'proposals':proposals,'reason':'Directory-entry or time budget exhausted','examined_directories':visited}
                 entries[path.name]=path
             if 'pyvenv.cfg' in entries:
                 environments.append({'path':str(directory),'project':None,'status':'unassociated'})
@@ -59,16 +59,16 @@ def discover(resource, context):
                 if '.git' in markers:
                     result = context.command(['git','-c','core.fsmonitor=false','-c','core.hooksPath=/dev/null','-C',str(directory),'status','--porcelain=v1','-z','--untracked-files=no'],timeout=15)
                     if result['returncode']:
-                        item['git']={'status':'unknown','reason':'git status 失败'}
+                        item['git']={'status':'unknown','reason':'git status failed'}
                     else:
                         dirty = bool(result['stdout'])
                         worktrees = context.command(['git','-c','core.fsmonitor=false','-C',str(directory),'worktree','list','--porcelain'],timeout=15)
                         item['git']={'status':'dirty' if dirty else 'clean','worktrees':worktrees['stdout'] if worktrees['returncode']==0 else None}
                         if dirty:
-                            proposals.append({'target_plugin':'smart-git','path':str(directory),'reason':'存在跟踪文件未保存修改；需在隔离工作区审查，不直接覆盖原目录','execution_authorized':False})
+                            proposals.append({'target_plugin':'smart-git','path':str(directory),'reason':'Tracked files have uncommitted changes; review in an isolated workspace, never overwrite the original directory directly','execution_authorized':False})
                 projects.append(item)
                 if any(name in markers for name in ('pyproject.toml','package.json','Cargo.toml','go.mod')):
-                    proposals.append({'target_plugin':'smart-backup','path':str(directory),'reason':'项目声明与源代码适合版本化备份；需用户指定仓库、数据库一致性和独立备份授权','execution_authorized':False})
+                    proposals.append({'target_plugin':'smart-backup','path':str(directory),'reason':'Project manifests and source are candidates for versioned backup; require user-selected repository, database consistency, and separate backup authorization','execution_authorized':False})
             if depth < depth_limit:
                 for path in entries.values():
                     if path.name not in excluded and not path.is_symlink() and path.is_dir():
@@ -77,13 +77,13 @@ def discover(resource, context):
             errors.append({'path':str(directory),'error':str(error)})
     for environment in environments:
         if not environment['project']:
-            proposals.append({'target_plugin':'smart-clean','path':environment['path'],'reason':'尚未关联项目，仅建议复核；未证明闲置或可删除','execution_authorized':False})
+            proposals.append({'target_plugin':'smart-clean','path':environment['path'],'reason':'No associated project; review suggested only, without evidence of inactivity or safe deletion','execution_authorized':False})
     agents=[]
     for value in policy.get('agent_state_paths',[]):
         try:
             path=context.path(value,content=True)
             if path.stat().st_size>131072:
-                raise ValueError('状态文件超过预算')
+                raise ValueError('State file exceeds the budget')
             data=json.loads(path.read_text())
             agents.append({'path':str(path),'status':data.get('status','unknown') if isinstance(data,dict) else 'unknown'})
         except (OSError,ValueError) as error:
@@ -92,7 +92,7 @@ def discover(resource, context):
     if policy.get('ports',True):
         ports=getattr(context,'host_ports',None)
         if ports is None:
-            ports=[{'status':'unavailable','reason':'未提供宿主关联端口采样；隔离网络不能代表宿主'}]
+            ports=[{'status':'unavailable','reason':'No host-associated port sample supplied; an isolated network does not represent the host'}]
     return {'status':'partial' if errors else 'complete','projects':projects,'environments':environments,'agent_states':agents,'ports':ports,'errors':errors,'proposals':proposals,'examined_directories':visited}
 
 
@@ -104,4 +104,4 @@ def plan(resource,context,action='operate'):
 
 def execute(resource,proposal,context):
     context.state.set('workspace',proposal.snapshot)
-    return ExecutionResult(status='partial' if proposal.snapshot.get('errors') else 'success',message='关联及提案已保存；未删除、合并或自动注册授权',data=proposal.snapshot)
+    return ExecutionResult(status='partial' if proposal.snapshot.get('errors') else 'success',message='Associations and proposals saved; nothing deleted, merged, or automatically registered with authorization',data=proposal.snapshot)

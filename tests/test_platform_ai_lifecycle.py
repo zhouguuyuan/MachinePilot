@@ -33,7 +33,7 @@ def test_bootstrap_and_reconcile_are_proposals_not_authorization(tmp_path):
         assert changed['cached'] is False and changed['agent']['output']['explanation']=='changed Runtime',changed
         saved.permissions.ai=False
         app.registry.save(saved.model_dump(),expected_revision=saved.revision)
-        with pytest.raises(ConfigError,match='未授权'):app.propose('fixture')
+        with pytest.raises(ConfigError,match='Unauthorized'):app.propose('fixture')
     finally:app.close()
 
 
@@ -49,7 +49,7 @@ def test_new_yaml_git_maintain_does_not_clone_domain_policy_or_ignore_runtime(tm
     try:
         proposal=app.plan('fixture')
         assert proposal['status']=='blocked' and not proposal['actions']
-        assert '委托契约' in proposal['warnings'][0]
+        assert 'delegation contract' in proposal['warnings'][0]
         with pytest.raises(ConfigError):app.submit('fixture',plan=proposal)
         assert not (layout.paths.state/'resources/fixture/git-engine').exists()
         assert not (layout.git_config/'policy.json').exists()

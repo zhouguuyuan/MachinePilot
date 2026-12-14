@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "文件整理",
+  "title": "File organization",
   "type": "object",
   "additionalProperties": false,
   "properties": {

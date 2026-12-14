@@ -48,7 +48,7 @@ def snapshot(cwd):
     if roots is None:
         return None
     watched = _watched(*roots)
-    # linked worktree 的 .git 指针同样决定宿主之后操作哪个仓库。
+    # A linked worktree .git pointer also determines which repository the host operates on later.
     pointer = Path(cwd) / ".git"
     if pointer.is_file() or pointer.is_symlink():
         watched.add(pointer)

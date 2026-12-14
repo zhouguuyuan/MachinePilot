@@ -1,4 +1,4 @@
-"""只生成 systemd user 单元，不调用安装或启用命令。"""
+"""Generate systemd user units only, without installing or enabling them."""
 import os
 import sys
 from pathlib import Path
@@ -9,7 +9,7 @@ from .config import ConfigError, Paths, validate_resource
 def _quote(value, *, executable=False):
     value = str(value)
     if any(ord(char) < 32 for char in value):
-        raise ConfigError("单元参数不能包含控制字符")
+        raise ConfigError("Unit parameters must not contain control characters")
     value = value.replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"')
     if executable:
         value = value.replace("$", "$$")
@@ -19,15 +19,15 @@ def _quote(value, *, executable=False):
 def render(resource, home, output_dir, python_executable=None):
     validate_resource(resource)
     if resource["backend"] != "native" or resource["schedule"]["owner"] != "machinepilot":
-        raise ConfigError("外部管理资源已有调度所有者，禁止生成重复 timer")
+        raise ConfigError("Externally managed resource already has a schedule owner; duplicate timers are forbidden")
     if not resource["enabled"]:
-        raise ConfigError("资源未启用，不能生成自动执行单元")
+        raise ConfigError("Resource is disabled; automatic execution units cannot be generated")
     permission = "trash" if resource["plugin"] == "clean" else "ai"
     if not resource["authorization"][permission] or (permission == "ai" and not resource["runtime"]):
-        raise ConfigError("缺少资源执行授权或 Runtime")
+        raise ConfigError("Resource execution authorization or Runtime is missing")
     executable = python_executable or sys.executable
     if not Path(executable).is_absolute():
-        raise ConfigError("Python 可执行文件必须为绝对路径")
+        raise ConfigError("Python executable must be an absolute path")
     entry = Path(__file__).resolve().parents[2] / "machinepilot.py"
     argv = [executable, "-I"]
     argv += [str(entry)] if entry.is_file() else ["-m", "machinepilot"]
@@ -50,7 +50,7 @@ def render(resource, home, output_dir, python_executable=None):
              + "\n[Install]\nWantedBy=timers.target\n")
     output_dir = Path(output_dir).expanduser().absolute()
     if output_dir.resolve() != output_dir:
-        raise ConfigError("输出目录不能包含符号链接")
+        raise ConfigError("Output directory must not contain symlinks")
     output_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     created = []
     try:
@@ -67,4 +67,4 @@ def render(resource, home, output_dir, python_executable=None):
             path.unlink()
         raise
     return {"status": "success", "files": list(map(str, created)), "installed": False, "enabled": False,
-            "missed_run": "开机后5分钟运行一次，不重放休眠期间历史次数", "note": "仅渲染；尚未安装、启用或执行"}
+            "missed_run": "Run once five minutes after boot; do not replay historical intervals missed during suspension", "note": "Rendered only; not installed, enabled, or executed"}

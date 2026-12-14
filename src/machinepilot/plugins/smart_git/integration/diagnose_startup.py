@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""在空白自有 Git fixture 中测量 CLI 初始化；计入相同调用／费用预算。"""
+"""Measure CLI startup in an empty owned Git fixture, within the same invocation and cost budgets."""
 import argparse
 from dataclasses import replace
 import importlib.util
@@ -19,13 +19,13 @@ steward.loader.load_baton()
 from baton import claude_cli, common, config, gitcontrol, session, settle
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--git-repo", help="用此仓库的冻结配置在空白 fixture 验证 Git status/add/commit；不发布")
+parser.add_argument("--git-repo", help="Use this repository frozen configuration to verify Git status/add/commit in an empty fixture, without publication")
 args = parser.parse_args()
 cfg = config.load(steward.CONFIG / ("publish-baton.toml" if args.git_repo else "baton.toml"))
 env = session.create(cfg, repo=args.git_repo or cfg.repos[0])
 folder = Path(tempfile.mkdtemp(prefix="startup-fixture-", dir=steward.STATE))
 if args.git_repo:
-    # 诊断失败只冻结诊断 fixture，绝不改写业务任务已有拒绝证据。
+    # Diagnostic failure freezes only the fixture; never rewrite existing business-task denial evidence.
     env.dirs = replace(env.dirs, state=folder / "state", ctx=folder / "ctx")
     env.dirs.state.mkdir()
 session.bind(env)
@@ -40,12 +40,12 @@ if args.git_repo:
     local.prepare_git_controls(folder)
 before = gitcontrol.snapshot(folder)
 settle.count_run(steward.STATE, "claude")
-prompt = ("你只操作当前临时 Git fixture，已获授权精确提交 fixture.py，不访问其他项目或网络。"
-          "使用单独的 Bash git status --short 查看状态；Read fixture.py，将 value 改为 2；"
-          "用独立 Bash 调用 git diff、git add -- fixture.py、git commit -m '验证受控 Git 提交'。"
-          "不要使用 git add -A，不改配置或身份，不加署名，不 push，不测试。"
-          "成功最后一行 RESULT: ready，失败如实 RESULT: failed。"
-          if args.git_repo else "仅检查启动。不访问代码，不调用工具。最后一行回复 SCAN: none startup diagnostic only")
+prompt = ("Operate only on this temporary Git fixture. You are authorized to commit exactly fixture.py; do not access other projects or the network. "
+          "Use a separate Bash git status --short call; Read fixture.py and change value to 2; "
+          "Use separate Bash calls for git diff, git add -- fixture.py, and git commit -m 'Verify controlled Git commit'. "
+          "Do not use git add -A, change configuration or identity, add attribution, push, or run tests. "
+          "End with RESULT: ready on success, or truthfully RESULT: failed on failure."
+          if args.git_repo else "Check startup only. Do not access code or call tools. End with SCAN: none startup diagnostic only")
 request = common.Request(vendor="claude", role="dev" if args.git_repo else "scan", prompt=prompt, cwd=folder,
     log=folder / "cli.jsonl", minutes=3 if args.git_repo else 1, model="agentos-superior",
     budget="0.5" if args.git_repo else "0.01", scratch=str(folder / "scratch"),

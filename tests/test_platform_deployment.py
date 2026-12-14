@@ -35,7 +35,7 @@ def test_one_web_unit_producer_preserves_clean_units_and_requires_explicit_rollb
 
 
 def test_failed_web_restart_restores_only_previous_web(tmp_path,monkeypatch):
-    # 只模拟管理命令，不修改真实 user unit。
+    # Mock management commands only, without modifying real user units.
     home=tmp_path/'home';home.mkdir();monkeypatch.setattr(deployment.Path,'home',lambda:home)
     layout=Layout(Paths(tmp_path/'config',tmp_path/'state'),tmp_path/'data')
     target=home/'.config/systemd/user/mach-clean-web.service';target.parent.mkdir(parents=True)
@@ -55,7 +55,7 @@ def test_failed_web_restart_restores_only_previous_web(tmp_path,monkeypatch):
 
 def test_readonly_daemon_launches_authorized_worker_outside_its_mount_namespace(tmp_path):
     active=run_process(['/usr/bin/systemctl','--user','is-active','mach-clean-web.service'])
-    if active['returncode']:pytest.skip('没有现役 Web owner，不能假称 transient worker 实测')
+    if active['returncode']:pytest.skip('No active Web owner; cannot claim actual transient-worker verification')
     with tempfile.TemporaryDirectory(prefix='.mach-daemon-fixture-',dir=Path.home()) as directory:
         root=Path(directory);files=root/'files';files.mkdir();(files/'a.pdf').write_text('paper')
         layout=Layout.resolve(root/'control');app=Application(layout)

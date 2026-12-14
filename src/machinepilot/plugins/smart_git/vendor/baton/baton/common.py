@@ -146,14 +146,14 @@ def parse_author_marker(text, configured_vendors):
 
 
 def public_actor(vendor):
-    """本机公开文字不用供应商作作者署名；内部路由证据仍保留。"""
+    """Public local text does not credit providers as authors; internal routing evidence remains available."""
     return "maintenance" if os.environ.get("GIT_STEWARD_LOCAL") == "1" else vendor
 
 
 def format_author_marker(vendor, model=""):
     """Format a valid baton-author marker line; invalid or missing models become 'unknown'."""
     if os.environ.get("GIT_STEWARD_LOCAL") == "1":
-        return ""  # 模型证据只留在本地，不作为 GitHub 署名发布。
+        return ""  # Model evidence stays local and is never published as GitHub attribution.
     value = model if model and AUTHOR_MODEL.fullmatch(model) else "unknown"
     return f"<!-- baton-author: vendor={vendor} model={value} -->"
 
@@ -361,7 +361,7 @@ def push(wt, ref, *, upstream=False, signoff=False, lease=None):
         try:
             local.before_push(wt, ref, lease=lease)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
-            return PushResult(False, detail=f"本机发布验证未通过：{error}")
+            return PushResult(False, detail=f"Local publication validation failed: {error}")
     options = ["-u"] if upstream else []
     if lease is not None:
         dest = ref.partition(":")[2]

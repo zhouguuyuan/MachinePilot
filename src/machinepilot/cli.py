@@ -1,4 +1,4 @@
-"""统一 CLI；默认预览，真实修改必须有资源授权和 --apply。"""
+"""Unified CLI; preview by default, with resource authorization and --apply required for actual changes."""
 import argparse
 import copy
 import json
@@ -16,14 +16,14 @@ from .store import BusyError, Store, write_lock
 
 
 def parser():
-    root = argparse.ArgumentParser(description="MachinePilot 本地策略维护；默认只预览", epilog="新平台资源：resource create/save --file、resource discover ID；旧 resource add/authorize 保留兼容。统一控制台与 Runtime/provider：console --help。")
-    root.add_argument("--home", help="隔离配置与状态根目录（演示/测试推荐）")
+    root = argparse.ArgumentParser(description="MachinePilot local policy maintenance; preview-only by default", epilog="New platform resources: resource create/save --file, resource discover ID. Legacy resource add/authorize remains compatible. Unified console and Runtime/provider: console --help.")
+    root.add_argument("--home", help="Isolated configuration and state root (recommended for demos/tests)")
     root.add_argument("--version", action="version", version=__version__)
     sub = root.add_subparsers(dest="command", required=True)
     for family in ("clean", "git", "migrate"):
-        sub.add_parser(family, add_help=False, help="完整插件入口；使用此子命令 --help 查看")
+        sub.add_parser(family, add_help=False, help="Full plugin entry point; use this subcommand --help")
     for command in ("serve", "daemon", "console", "plugin", "automation", "market", "task"):
-        sub.add_parser(command, add_help=False, help="统一平台入口；使用此子命令 --help 查看")
+        sub.add_parser(command, add_help=False, help="Unified platform entry point; use this subcommand --help")
     sub.add_parser("init")
     sub.add_parser("plugins")
     resources = sub.add_parser("resource").add_subparsers(dest="action", required=True)
@@ -38,7 +38,7 @@ def parser():
     authorize = resources.add_parser("authorize")
     authorize.add_argument("id")
     authorize.add_argument("--trash", action="store_true")
-    authorize.add_argument("--ai", action="store_true", help="明确授权将受管摘要交给选定 Runtime（可能外发/计费）")
+    authorize.add_argument("--ai", action="store_true", help="Explicitly authorize sending managed summaries to the selected Runtime (may involve external transfer/charges)")
     for action in ("enable", "disable", "show"):
         item = resources.add_parser(action)
         item.add_argument("id")
@@ -89,18 +89,18 @@ def _check_plugin_ownership(paths, resource):
     for item in resource_views(paths):
         same_path = resource.get("path") and item.get("path") and Path(resource["path"]).resolve() == Path(item["path"]).resolve()
         if item["plugin"] == resource["plugin"] and same_path:
-            raise ConfigError(f"该资源由完整插件管理，请使用 {item['id']} 或 mach {item['plugin']}；不创建第二条队列")
+            raise ConfigError(f"This resource is managed by a full plugin; use {item['id']} or mach {item['plugin']}; a second queue is not created")
 
 
 def _execute(args, paths, data):
     if args.command == "init":
         if paths.registry.exists():
-            raise ConfigError("登记表已存在；不会覆盖")
+            raise ConfigError("Registry already exists; it will not be overwritten")
         save_registry(paths, empty_registry())
         return {"status": "success", "registry": str(paths.registry), "timers_enabled": False}
     if args.command == "plugins":
         return {"plugins": [{"id": "clean", "capabilities": ["preview", "permanent-clean", "activity-protection", "web", "system-maintenance", "quarantine", "restore"]},
-                            {"id": "git", "capabilities": ["review", "maintain", "strict-merge", "same-sha-deploy"], "publication": "逐仓策略授权；迁移不扩权"}]}
+                            {"id": "git", "capabilities": ["review", "maintain", "strict-merge", "same-sha-deploy"], "publication": "Per-repository policy authorization; migration does not expand permissions"}]}
     if args.command == "resource":
         if args.action == "list":
             from .plugin_cli import resource_views
@@ -108,15 +108,15 @@ def _execute(args, paths, data):
         if args.action == "add":
             identifier(args.id)
             if any(item["id"] == args.id for item in data["resources"]):
-                raise ConfigError("资源 id 已存在")
+                raise ConfigError("Resource ID already exists")
             path = native_path(str(Path(args.path).expanduser().absolute()), args.plugin)
-            # 不能让清理范围包含配置/状态，也不能把已存在的回收区登记为新资源。
+            # Cleanup must exclude configuration/state, and existing recovery areas must not be registered as new resources.
             if args.plugin == "clean":
                 for protected in (paths.config, paths.state):
                     if protected.is_relative_to(path) or path.is_relative_to(protected):
-                        raise ConfigError("清理范围与平台配置/状态重叠")
+                        raise ConfigError("Cleanup scope overlaps platform configuration/state")
                 if ".machinepilot-trash" in path.parts:
-                    raise ConfigError("回收区不能登记为普通临时目录")
+                    raise ConfigError("Recovery areas cannot be registered as ordinary temporary directories")
             policy = default_policy(args.plugin)
             if args.plugin == "clean":
                 policy["retention_days"] = args.retention_days
@@ -127,19 +127,19 @@ def _execute(args, paths, data):
             _check_plugin_ownership(paths, resource)
             data["resources"].append(resource)
             save_registry(paths, data)
-            return {"status": "success", "resource": resource, "next_action": "先 plan，再 authorize，最后 enable"}
+            return {"status": "success", "resource": resource, "next_action": "Run plan, then authorize, then enable"}
         resource = find_resource(data, args.id)
         if args.action == "show":
             return resource
         if args.action == "authorize":
             if resource["backend"] != "native":
-                raise ConfigError("外部管理资源不能授予平台执行权限")
+                raise ConfigError("Externally managed resources cannot receive platform execution permission")
             if not args.trash and not args.ai:
-                raise ConfigError("需要明确选择 --trash 或 --ai")
+                raise ConfigError("Explicitly select --trash or --ai")
             if args.trash and resource["plugin"] != "clean":
-                raise ConfigError("仅 clean 支持 trash 授权")
+                raise ConfigError("Only clean supports trash authorization")
             if args.ai and not resource["runtime"]:
-                raise ConfigError("AI 授权前先在资源配置中指定已登记 Runtime")
+                raise ConfigError("Specify a registered Runtime in resource configuration before granting AI permission")
             resource["authorization"]["trash"] |= args.trash
             resource["authorization"]["ai"] |= args.ai
         else:
@@ -151,24 +151,24 @@ def _execute(args, paths, data):
             return {"runtimes": data["runtimes"]}
         identifier(args.name)
         if args.name in data["runtimes"]:
-            raise ConfigError("Runtime 已存在；请明确编辑登记表，不自动覆盖")
+            raise ConfigError("Runtime already exists; edit the registry explicitly, without automatic overwrite")
         config = read_json(args.config)
         validate_runtime(config)
         data["runtimes"][args.name] = config
         save_registry(paths, data)
-        return {"status": "success", "runtime": args.name, "note": "未调用模型；外部命令不是安全沙箱"}
+        return {"status": "success", "runtime": args.name, "note": "No model called; external commands are not security sandboxes"}
     if args.command == "import":
         from .plugins import legacy
         imported = legacy.import_tc(args.file, tool=args.tool) if args.action == "tc" else legacy.import_tg(args.file)
         ids = {resource["id"] for resource in data["resources"]}
         if ids.intersection(resource["id"] for resource in imported):
-            raise ConfigError("导入 id 与既有资源重复，未修改登记表")
+            raise ConfigError("Imported ID conflicts with an existing resource; registry unchanged")
         data["resources"].extend(imported)
         save_registry(paths, data)
-        return {"status": "success", "imported": imported, "note": "默认禁用；原任务仍由外部工具调度"}
+        return {"status": "success", "imported": imported, "note": "Disabled by default; original tasks remain scheduled by external tools"}
     if args.command == "history":
         if not 1 <= args.limit <= 1000:
-            raise ConfigError("history limit 必须在1到1000之间")
+            raise ConfigError("history limit must be between 1 and 1000")
         with Store(paths.state) as store:
             return {"runs": store.history(args.limit)}
     if args.command == "status":
@@ -182,7 +182,7 @@ def _execute(args, paths, data):
         managed = resource_views(paths)
         return {"version": __version__, "resources": len(data["resources"]) + len(managed), "registry": str(paths.registry),
                 "managed_plugins": managed, "publication_enabled": any(item.get("mode") == "maintain" and item["enabled"] for item in managed),
-                "scheduling": "完整插件使用mach服务；普通隔离资源仍可单独渲染timer"}
+                "scheduling": "Full plugins use the mach service; ordinary isolated resources can still render individual timers"}
     if args.command == "schedule":
         from .scheduling import render
         resource = find_resource(data, args.id)
@@ -203,22 +203,22 @@ def _execute(args, paths, data):
     _check_plugin_ownership(paths, resource)
     if args.command == "policy":
         if resource["backend"] != "native":
-            raise ConfigError("旧资源策略归原工具维护；不能通过提案更改授权或调度")
+            raise ConfigError("Original tools own legacy resource policies; proposals cannot change authorization or scheduling")
         if args.action == "accept":
             draft = read_json(args.file)
             fields(draft, {"version", "resource_id", "enabled", "policy"}, {"version", "resource_id", "enabled", "policy"})
             if type(draft["version"]) is not int or draft["version"] != 1 or draft["resource_id"] != resource["id"] or draft["enabled"] is not False:
-                raise ConfigError("草稿必须 version=1、对应当前资源且 disabled")
+                raise ConfigError("Draft must have version=1, match the current resource, and be disabled")
             validate_policy(resource["plugin"], draft["policy"])
             resource["policy"] = draft["policy"]
             resource["enabled"] = False
             save_registry(paths, data)
-            return {"status": "success", "resource": resource, "note": "策略已更新并禁用，需明确重新启用"}
+            return {"status": "success", "resource": resource, "note": "Policy updated and disabled; explicit re-enablement required"}
         if resource["plugin"] != "clean":
-            raise ConfigError("首版策略提案用于普通目录；Git 使用显式 scope")
+            raise ConfigError("Initial policy proposals apply to ordinary directories; Git uses an explicit scope")
         from .plugins.clean import plan
         facts = plan(resource)
-        # 对模型仅提供聚合元数据，不提供本机路径、文件名或正文。
+        # Provide only aggregate metadata to models, never local paths, filenames, or file contents.
         context = {key: facts[key] for key in ("examined", "candidate_bytes", "skipped") if key in facts}
         context["scan_status"] = facts["status"]
         if args.tc_tool:
@@ -229,7 +229,7 @@ def _execute(args, paths, data):
         metadata = {"provider": None, "model": None, "usage": None, "cost_usd": None}
         if resource["runtime"]:
             if not resource["authorization"]["ai"]:
-                raise ConfigError("未授权 AI 输入外发；可不选 Runtime 使用离线提案")
+                raise ConfigError("External AI input transfer is unauthorized; use an offline proposal without a Runtime")
             from .runtimes import run_runtime
             schema = {"type": "object", "additionalProperties": False,
                       "properties": {"retention_days": {"type": "number", "minimum": 0, "maximum": 3650}},
@@ -238,7 +238,7 @@ def _execute(args, paths, data):
             workspace.mkdir(parents=True, exist_ok=True, mode=0o700)
             with tempfile.TemporaryDirectory(dir=workspace) as directory:
                 reply = run_runtime(data["runtimes"][resource["runtime"]],
-                                    {"task": "仅根据聚合元数据建议临时文件保留天数；不能改变授权或范围", "context": context, "output_schema": schema}, Path(directory))
+                                    {"task": "Suggest temporary-file retention days using aggregate metadata only; do not change authorization or scope", "context": context, "output_schema": schema}, Path(directory))
             fields(reply["output"], {"retention_days"}, {"retention_days"})
             policy["retention_days"] = reply["output"]["retention_days"]
             metadata = {key: reply.get(key) for key in metadata}
@@ -249,7 +249,7 @@ def _execute(args, paths, data):
     if resource["backend"] != "native":
         from .plugins import legacy
         if args.command == "run" and args.apply:
-            raise ConfigError("旧资源仍由原工具执行；不代理永久删除或绕过 Git review 边界")
+            raise ConfigError("Original tools still execute legacy resources; do not proxy permanent deletion or bypass Git review boundaries")
         if resource["backend"] == "tc":
             return legacy.preview_tc(resource, paths.state)
         return legacy.status(resource)
@@ -296,7 +296,7 @@ def main(argv=None):
     args = parser().parse_args(argv)
     try:
         paths = Paths.resolve(args.home)
-        # 首版所有命令共用一个非阻塞锁；读取仅串行短任务，不构建复杂锁图。
+        # Initial commands share one nonblocking lock; reads serialize only short tasks without a complex lock graph.
         with write_lock(paths.state):
             result = _execute(args, paths, load_registry(paths))
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
@@ -305,5 +305,5 @@ def main(argv=None):
         print(json.dumps({"status": "skipped", "reason": "busy", "error": str(error)}, ensure_ascii=False))
         return 75
     except (OSError, ValueError, RuntimeError) as error:
-        print(json.dumps({"status": "failed", "error": str(error), "next_action": "检查资源配置、授权或错误所指条件后重试"}, ensure_ascii=False))
+        print(json.dumps({"status": "failed", "error": str(error), "next_action": "Check resource configuration, authorization, or the reported condition before retrying"}, ensure_ascii=False))
         return 1

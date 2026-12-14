@@ -1,4 +1,4 @@
-"""只预览默认；精确根、活动保护、逐文件身份复核，不递归 rm 整目录。"""
+"""Preview by default with exact roots, activity protection, and per-file identity checks; never recursively rm entire directories."""
 import errno
 import fnmatch
 import os
@@ -15,7 +15,7 @@ PROTECTED = {'memory', 'LocalHistory', 'scratch', 'scratches', '.git', '.ssh', '
              '.venv', 'venv', 'secret', 'secrets', 'credentials.json', 'settings.json', 'settings.local.json',
              'CLAUDE.md', '.env', 'auth.json', 'tokens.json', 'Cookies', 'Login Data', 'Web Data',
              'backups', 'backup', 'Archive', 'archive'}
-# 这些认证/会话管理守护进程不是已注册缓存的消费者；不读取其受保护内存或凭据。
+# These authentication/session daemons do not consume registered caches; never read their protected memory or credentials.
 INFRA = {'systemd', '(sd-pam)', 'gpg-agent', 'ssh-agent', 'gcr-ssh-agent'}
 
 
@@ -24,7 +24,7 @@ class Blocked(RuntimeError):
 
 
 class Protected(Blocked):
-    """已识别且有意保留的对象，不等于扫描失败。"""
+    """Recognized objects intentionally preserved, not scan failures."""
 
 
 def live_references():
@@ -68,7 +68,7 @@ def scan_live_references():
         except (FileNotFoundError, ProcessLookupError):
             continue
         except PermissionError as exc:
-            raise Blocked('活动消费者信息不可读；保留本策略候选：' + str(proc) + ' (' + str(exc) + ')') from exc
+            raise Blocked('Active-consumer information is unreadable; preserve candidates for this policy: ' + str(proc) + ' (' + str(exc) + ')') from exc
     return {'refs': refs, 'sessions': sessions, 'commands': commands}
 
 
@@ -102,16 +102,16 @@ def tree(paths, *, budget, exclusions=()):
             p = stack.pop()
             budget[0] -= 1
             if budget[0] < 0 or time.monotonic() > budget[1]:
-                raise Blocked('本批扫描预算已用完；未执行删除，请缩小目录')
+                raise Blocked('Scan budget exhausted for this batch; nothing deleted. Narrow the directory scope')
             s = p.lstat()
             if stat.S_ISLNK(s.st_mode) or p.resolve() != p:
-                raise Protected('符号链接或祖先链接，保留：' + str(p))
+                raise Protected('Object or ancestor is a symlink; preserve: ' + str(p))
             if s.st_uid != os.getuid():
-                raise Blocked('非当前用户所属文件，保留：' + str(p))
+                raise Blocked('File is not owned by the current user; preserve: ' + str(p))
             if p.name in PROTECTED or any(fnmatch.fnmatch(str(p), pat) or fnmatch.fnmatch(p.name, pat) for pat in exclusions):
-                raise Protected('命中保护/排除项：' + str(p))
+                raise Protected('Matched protection or exclusion: ' + str(p))
             if not (stat.S_ISREG(s.st_mode) or stat.S_ISDIR(s.st_mode)):
-                raise Blocked('特殊文件，保留：' + str(p))
+                raise Blocked('Special file; preserve: ' + str(p))
             records.append((p, stamp(s)))
             newest = max(newest, s.st_mtime)
             if (s.st_dev, s.st_ino) not in seen:
@@ -134,7 +134,7 @@ def collect(policy, *, context=None, now=None):
     validate_policy(policy)
     root = Path(policy['root'])
     if not root.is_dir():
-        raise Blocked('目录不存在或不可读：' + str(root))
+        raise Blocked('Directory is missing or unreadable: ' + str(root))
     context = context if context is not None else live_references()
     context = dict(context, sessions=set(context['sessions']) | set(policy.get('pinned_sessions', [])))
     now = time.time() if now is None else now
@@ -160,11 +160,11 @@ def collect(policy, *, context=None, now=None):
                 except Protected as exc:
                     skipped.append(str(exc))
                 except (OSError, Blocked) as exc:
-                    raise Blocked('会话扫描未完成，整项保留：' + str(exc)) from exc
+                    raise Blocked('Session scan incomplete; preserve the entire item: ' + str(exc)) from exc
             project_groups.sort(key=lambda pair: pair[1].newest, reverse=True)
             for index, (sid, c) in enumerate(project_groups):
                 if index < policy.get('min_keep', 3) or sid in context['sessions']:
-                    skipped.append('保留最近/活动会话：' + sid)
+                    skipped.append('Preserve recent or active session: ' + sid)
                 else:
                     groups.append(c)
     elif kind == 'claude_outputs':
@@ -186,7 +186,7 @@ def collect(policy, *, context=None, now=None):
                             except Protected as exc:
                                 skipped.append(str(exc))
                             except (OSError, Blocked) as exc:
-                                raise Blocked('输出扫描未完成，整项保留：' + str(exc)) from exc
+                                raise Blocked('Output scan incomplete; preserve the entire item: ' + str(exc)) from exc
         for p in root.iterdir():
             if re.fullmatch(r'uutils_sort[A-Za-z0-9]+', p.name):
                 try:
@@ -194,22 +194,22 @@ def collect(policy, *, context=None, now=None):
                 except Protected as exc:
                     skipped.append(str(exc))
                 except (OSError, Blocked) as exc:
-                    raise Blocked('会话扫描未完成，整项保留：' + str(exc)) from exc
+                    raise Blocked('Session scan incomplete; preserve the entire item: ' + str(exc)) from exc
     else:
-        raise ValueError('该适配器不是目录策略')
+        raise ValueError('This adapter is not a directory policy')
     eligible = []
     for c in groups:
         if c.newest >= cutoff:
             continue
         if referenced(c, context):
-            skipped.append('活动引用：' + c.label)
+            skipped.append('Active reference: ' + c.label)
         else:
             eligible.append(c)
     return eligible, skipped
 
 
 def open_parent(path):
-    """逐级 openat，不跟随任何祖先链接。"""
+    """Use openat one level at a time without following any ancestor symlinks."""
     parts = path.absolute().parts
     fd = os.open('/', os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -225,18 +225,18 @@ def open_parent(path):
 
 def remove_candidate(c, context):
     if referenced(c, context):
-        raise Blocked('执行前发现活动引用：' + c.label)
-    # 先验证整组；之后也只删除预览过的普通文件，不递归删除后来新增内容。
+        raise Blocked('Active reference detected before execution: ' + c.label)
+    # Validate the whole group first, then delete only previewed regular files; never recursively remove content added later.
     for path, expected in c.records:
         if stamp(path.lstat()) != expected or path.resolve() != path:
-            raise Blocked('执行前文件身份/内容已改变：' + str(path))
+            raise Blocked('File identity or content changed before execution: ' + str(path))
     deleted, allocated = 0, 0
     for path, expected in sorted(c.records, key=lambda row: len(row[0].parts), reverse=True):
         fd = open_parent(path)
         try:
             s = os.stat(path.name, dir_fd=fd, follow_symlinks=False)
             if (s.st_dev, s.st_ino) != expected[:2]:
-                raise Blocked('删除时对象已替换：' + str(path))
+                raise Blocked('Object was replaced during deletion: ' + str(path))
             if stat.S_ISDIR(s.st_mode):
                 try:
                     os.rmdir(path.name, dir_fd=fd)
@@ -245,7 +245,7 @@ def remove_candidate(c, context):
                         raise
             else:
                 if stamp(s) != expected:
-                    raise Blocked('删除时文件已改变：' + str(path))
+                    raise Blocked('File changed during deletion: ' + str(path))
                 os.unlink(path.name, dir_fd=fd)
                 allocated += s.st_blocks * 512 if s.st_nlink == 1 else 0
                 deleted += 1

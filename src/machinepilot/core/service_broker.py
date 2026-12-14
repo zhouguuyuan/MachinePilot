@@ -1,4 +1,4 @@
-"""systemd 的宿主窄接口；PID 隔离 worker 不得到 D-Bus 或任意命令权限。"""
+"""Narrow host systemd interface; PID-isolated workers receive neither D-Bus nor arbitrary command permissions."""
 import re
 
 from .rpc import endpoint, call
@@ -24,7 +24,7 @@ def broker(resource, *, write=False, cancel_event=None):
     def dispatch(value):
         argv=value.get('argv')
         if set(value)!={'argv'} or not isinstance(argv,list) or not allowed(resource,argv,write):
-            raise ConfigError('服务 broker 拒绝非登记 unit/非白名单操作')
+            raise ConfigError('Service broker rejects unregistered units and operations outside its allowlist')
         return run_process(argv,timeout=60,max_output_bytes=256*1024,cancel_event=cancel_event)
     return endpoint(dispatch,prefix='mach-service-',request_limit=8192,response_limit=2*1024*1024,timeout=65)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""源码树统一入口；使用 -I 启动。"""
+"""Unified source-tree entry point; launch with -I."""
 import sys
 from pathlib import Path
 

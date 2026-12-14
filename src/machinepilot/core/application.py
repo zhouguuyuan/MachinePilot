@@ -1,4 +1,4 @@
-"""CLI、HTTP 和调度消费同一应用服务；配置不复制成数据库策略。"""
+"""CLI, HTTP, and scheduling consume one application service; configuration is not duplicated as database policy."""
 import json
 import shutil
 import secrets
@@ -55,10 +55,10 @@ class Application:
             self.catalog.directory(resource.plugin)
             proposal = self.executor.plan(resource_id)
             if proposal.status not in {'ready', 'unchanged'}:
-                raise ConfigError('启用前预览被阻断：' + '; '.join(proposal.warnings))
+                raise ConfigError('Pre-enablement preview blocked: ' + '; '.join(proposal.warnings))
             for permission in proposal.required_permissions:
                 if getattr(resource.permissions, permission, False) is not True:
-                    raise ConfigError('启用前尚未授权：' + permission)
+                    raise ConfigError('Permission required before enablement: ' + permission)
         resource.enabled = bool(enabled)
         return self.save(resource.model_dump(mode='json'), revision=revision)
 
@@ -75,28 +75,28 @@ class Application:
     def register_proposal(self, resource_id, index, target_id, name, policy):
         source = self.registry.get(resource_id)
         if source.plugin != 'smart-workspace':
-            raise ConfigError('提案来源必须是 SmartWorkspace')
+            raise ConfigError('Proposal source must be SmartWorkspace')
         with State(self.layout.paths.state) as state:
             facts = state.get('workspace-proposals:' + resource_id)
         if not facts or facts['revision'] != source.revision or not 0 <= index < len(facts['proposals']):
-            raise ConfigError('提案不存在或工作空间配置已变化；请重新探测')
+            raise ConfigError('Proposal does not exist or workspace configuration changed; discover again')
         candidate = facts['proposals'][index]
         from pathlib import Path
         path = Path(candidate['path'])
         if not path.is_dir() or path.resolve() != path or not path.is_relative_to(Path(source.path)):
-            raise ConfigError('提案目标已变化或超出工作空间范围')
+            raise ConfigError('Proposal target changed or is outside workspace scope')
         return self.save({'id': target_id, 'name': name, 'plugin': candidate['target_plugin'], 'path': str(path),
                           'policy': policy, 'permissions': {}, 'enabled': False}, create=True)
 
     def propose(self, resource_id, phase='bootstrap'):
         if ':' in resource_id:
-            raise ConfigError('现役引擎保留原策略生成与授权流程，不由通用提案覆盖')
+            raise ConfigError('Existing engines retain their policy-generation and authorization flows; generic proposals cannot override them')
         return self.executor.call(self.registry.get(resource_id), 'configure', phase=phase)
 
     def plan(self, resource_id, action='operate'):
         if ':' in resource_id:
             if action != 'operate':
-                raise ConfigError('现役引擎只接受正式策略动作')
+                raise ConfigError('Existing engines accept only formal policy actions')
             proposal = {**self.bridge.preview(resource_id),'preview_id':secrets.token_urlsafe(24)}
             with State(self.layout.paths.state) as state:
                 state.set('preview:' + resource_id, proposal)
@@ -105,23 +105,23 @@ class Application:
 
     def submit(self, resource_id, *, action='operate', plan=None, source_run=None,preview_id=None):
         if preview_id is not None:
-            if plan is not None or source_run is not None:raise ConfigError('预览引用不能与自带计划或撤销混用')
+            if plan is not None or source_run is not None:raise ConfigError('Preview references cannot be combined with supplied plans or undo')
             with State(self.layout.paths.state) as state:plan=state.get('preview:'+resource_id)
             if not isinstance(preview_id,str) or not plan or not secrets.compare_digest(preview_id,plan.get('preview_id') or ''):
-                raise ConfigError('预览引用不存在或已被新预览替代，请重新预览')
+                raise ConfigError('Preview reference is missing or superseded; preview again')
         if ':' not in resource_id:
             return self.executor.submit(resource_id, action=action, plan=plan, source_run=source_run)
         if source_run or action != 'operate':
-            raise ConfigError('现役引擎恢复须使用领域专用恢复接口，不能当作通用撤销')
+            raise ConfigError('Recover existing engines through their domain-specific interface, not generic undo')
         resource = self.bridge.get(resource_id)
         if not resource['enabled']:
-            raise ConfigError('资源尚未启用或引擎已暂停')
+            raise ConfigError('Resource is disabled or its engine is paused')
         if not plan or plan.get('status') != 'ready' or plan.get('resource_id') != resource_id or plan.get('configuration') != resource['policy']:
-            raise ConfigError('请先取得当前现役引擎的有效预览')
+            raise ConfigError('Obtain a valid preview from the current existing engine first')
         request = {'legacy': True, 'resource_id': resource_id, 'configuration': resource['policy']}
         with State(self.layout.paths.state) as state:
             if state.get('preview:' + resource_id) != plan:
-                raise ConfigError('计划不是当前平台生成的现役引擎预览')
+                raise ConfigError('Plan is not an existing-engine preview generated by the current platform')
             run_id = state.queue(resource_id, action, request, unique=True)
         event = threading.Event()
         with self.executor.mutex:
@@ -139,17 +139,17 @@ class Application:
                 result = self.bridge.execute(request['resource_id'], request['configuration'], event)
                 state.finish_run(run_id, result.get('status', 'unknown'), result)
         except BaseException as error:
-            # 已递交给系统服务的工作可能继续，不伪报“全部取消”。
+            # Work already submitted to system services may continue; do not falsely report all work cancelled.
             status = 'unknown' if isinstance(error, ProcessCancelled) else 'blocked' if isinstance(error, (ConfigError, BusyError)) else 'failed'
             with State(self.layout.paths.state) as state:
-                state.finish_run(run_id, status, {'error': str(error), 'boundary': '以领域引擎最终结果为准'})
+                state.finish_run(run_id, status, {'error': str(error), 'boundary': 'The domain engine final result is authoritative'})
         finally:
             with self.executor.mutex:
                 self.executor.events.pop(run_id, None)
 
     def clean_snapshot(self):
         value=self.bridge.invoke('clean',['web-state'],timeout=30)
-        if value['status']!='success':raise ConfigError('原 Clean 状态读取失败：'+str(value.get('data',value)))
+        if value['status']!='success':raise ConfigError('Failed to read the original Clean state: '+str(value.get('data',value)))
         result=value['data']
         with State(self.layout.paths.state) as state:
             row=state.db.execute("SELECT id,status,result FROM runs WHERE resource_id='clean:management' ORDER BY started DESC LIMIT 1").fetchone()
@@ -165,7 +165,7 @@ class Application:
         from machinepilot.clean_contract import validate_request
         validate_request(path,body)
         request={'legacy_clean':True,'path':path,'body':body}
-        if len(json.dumps(request,ensure_ascii=False).encode())>130000:raise ConfigError('Clean 兼容请求过大')
+        if len(json.dumps(request,ensure_ascii=False).encode())>130000:raise ConfigError('Clean compatibility request is too large')
         with State(self.layout.paths.state) as state:
             run_id=state.queue('clean:management',path,request,unique=True)
         event=threading.Event()
@@ -183,7 +183,7 @@ class Application:
                 state.finish_run(run_id,result.get('status','unknown'),result)
         except BaseException as error:
             with State(self.layout.paths.state) as state:
-                state.finish_run(run_id,'unknown' if isinstance(error,ProcessCancelled) else 'failed',{'error':str(error),'boundary':'最终以 Clean 原生引擎状态为准'})
+                state.finish_run(run_id,'unknown' if isinstance(error,ProcessCancelled) else 'failed',{'error':str(error),'boundary':'The native Clean engine final state is authoritative'})
         finally:
             with self.executor.mutex:self.executor.events.pop(run_id,None)
 
@@ -198,7 +198,7 @@ class Application:
         with State(self.layout.paths.state) as state:
             row = state.db.execute('SELECT * FROM runs WHERE id=?', (run_id,)).fetchone()
         if not row:
-            raise ConfigError('未找到平台任务')
+            raise ConfigError('Platform task not found')
         return dict(row, result=json.loads(row['result']) if row['result'] else None)
 
     def usage(self):
@@ -206,7 +206,7 @@ class Application:
         def collect(value):
             if isinstance(value,dict):
                 if value.get('cached') is True or value.get('model_called') is False:
-                    return  # 保留历史响应作为证据，不把缓存引用再次计为模型调用/费用。
+                    return  # Retain historical responses as evidence; cached references must not count again as model calls or cost.
                 if {'cost_usd','duration_seconds','status','usage'} <= value.keys():
                     agents.append(value)
                     return
@@ -219,7 +219,7 @@ class Application:
         known=[value['cost_usd'] for value in agents if value.get('cost_usd') is not None]
         return {'cost_usd':sum(known) if agents and len(known)==len(agents) else None,'known_cost_usd':sum(known) if known else None,
                 'agent_results':len(agents),'unknown_cost_results':len(agents)-len(known),
-                'coverage':'近 1000 条平台执行记录中的 Runtime 返回用量；现役引擎原账本未并入，不从缺失记录推断免费'}
+                'coverage':'Runtime-reported usage in the latest 1000 platform runs; existing engine ledgers are excluded, and missing records do not imply free usage'}
 
     def overview(self):
         from machinepilot.plugins.smart_health.engine import collect
@@ -229,7 +229,7 @@ class Application:
         return {'at': time.time(), 'system': collect(), 'resources': {'total': len(resources), 'enabled': sum(r['enabled'] for r in resources)},
                 'runs': counts, 'activity': self.history(10),
                 'ai_usage': self.usage(),
-                'scheduler': self.scheduler.status() if self.scheduler else {'running': False, 'owner': '未启动平台 daemon'},
+                'scheduler': self.scheduler.status() if self.scheduler else {'running': False, 'owner': 'Platform daemon not started'},
                 'version': __version__}
 
     def automations(self):
@@ -252,7 +252,7 @@ class Application:
 
     def probe_provider(self,name):
         spec=self.registry.runtimes()['providers'].get(name)
-        if spec is None:raise ConfigError('provider 未配置')
+        if spec is None:raise ConfigError('provider is not configured')
         from machinepilot.runtime_providers.probe import check
         result=check(spec)
         with State(self.layout.paths.state) as state:
@@ -262,29 +262,30 @@ class Application:
     def plugin_action(self, plugin_id, action):
         if action in {'disable', 'uninstall', 'rollback'}:
             if any(r['plugin'] == plugin_id and r['enabled'] for r in self.bridge.resources()):
-                raise ConfigError('现役引擎仍有启用策略；先通过领域入口暂停，不能只关目录标志而放任 timer 继续执行')
+                raise ConfigError('Existing engine still has enabled policies; pause through its domain entry point rather than only changing the catalog flag while timers keep running')
         if action in {'enable', 'disable'}:
             result = self.catalog.activate(plugin_id, action == 'enable')
         elif action in {'rollback', 'uninstall', 'restore'}:
             result = getattr(self.catalog, action)(plugin_id)
         else:
-            raise ConfigError('不支持的插件操作')
+            raise ConfigError('Unsupported plugin action')
         if self.scheduler:
             self.scheduler.reload()
         return result
 
     def settings(self):
         path = self.layout.paths.config / 'settings.yaml'
-        preferences = read_yaml(path) if path.exists() else {'theme': 'system', 'notifications': False, 'locale': 'zh-CN'}
+        preferences = read_yaml(path) if path.exists() else {'theme': 'system', 'notifications': False}
+        preferences = {**preferences, 'locale': 'en-US'}
         return {'preferences': preferences, 'paths': {'config': str(self.layout.paths.config), 'state': str(self.layout.paths.state), 'data': str(self.layout.data)},
                 'version': __version__, 'recovered_unknown_runs': self.recovered,
                 'scheduler': self.scheduler.status() if self.scheduler else {'running': False},
                 'security': {'bind': 'loopback', 'third_party_sandbox': bool(shutil.which('bwrap')), 'new_resources_default': 'disabled'}}
 
     def save_settings(self, value):
-        if set(value) != {'theme', 'notifications', 'locale'} or value['theme'] not in {'system', 'light', 'dark'} or type(value['notifications']) is not bool or value['locale'] != 'zh-CN':
-            raise ConfigError('界面设置格式不合法')
-        atomic_yaml(self.layout.paths.config / 'settings.yaml', value)
+        if set(value) != {'theme', 'notifications', 'locale'} or value['theme'] not in {'system', 'light', 'dark'} or type(value['notifications']) is not bool or value['locale'] not in {'en-US', 'zh-CN'}:
+            raise ConfigError('Invalid interface settings format')
+        atomic_yaml(self.layout.paths.config / 'settings.yaml', {**value, 'locale': 'en-US'})
         return self.settings()
 
     def close(self):

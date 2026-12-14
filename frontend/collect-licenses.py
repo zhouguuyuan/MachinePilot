@@ -1,4 +1,4 @@
-"""从 lockfile 对应的已安装生产依赖收集许可，不执行依赖代码。"""
+"""Collect licenses from installed production dependencies matching the lockfile without executing their code."""
 import json
 from pathlib import Path
 
@@ -11,7 +11,7 @@ for relative, record in sorted(lock['packages'].items()):
         continue
     directory = (FRONTEND / relative).resolve()
     if not directory.is_relative_to((FRONTEND / 'node_modules').resolve()):
-        raise ValueError('依赖目录越界：' + relative)
+        raise ValueError('Dependency directory escapes the allowed root:' + relative)
     metadata = json.loads((directory / 'package.json').read_text())
     name, version = metadata['name'], metadata['version']
     assert version == record['version'], (name, version, record['version'])
@@ -21,10 +21,10 @@ for relative, record in sorted(lock['packages'].items()):
     if sources:
         for source in sources:
             if not source.resolve().is_relative_to(directory):
-                raise ValueError('许可文件链接越界：' + name)
+                raise ValueError('License symlink escapes the package directory:' + name)
             sections.append(source.name + '\n\n' + source.read_text() + '\n')
     elif (name, version) == ('react-remove-scroll-bar', '2.3.8'):
-        # 此已发布版本没有 LICENSE 文件，上游固定提交也不可访问；不伪称取到了原文。
+        # This published version has no LICENSE file and its pinned upstream commit is inaccessible; do not claim to have recovered the original.
         assert metadata['license'] == 'MIT'
         author = metadata['author']
         sections.append('License: MIT (declared in the published package.json and README).\n'
@@ -34,7 +34,7 @@ for relative, record in sorted(lock['packages'].items()):
                         'not a recovered upstream license file.\n\n'
                         + 'Permission is hereby' + (ROOT / 'LICENSE').read_text().split('Permission is hereby', 1)[1])
     else:
-        raise ValueError('缺少许可全文，需要人工核对：' + name)
+        raise ValueError('Full license text is missing; manual verification required:' + name)
 output = ROOT / 'licenses/frontend-dependencies.txt'
 output.write_text(''.join(sections))
 print(str(output.relative_to(ROOT)))

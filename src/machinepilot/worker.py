@@ -1,4 +1,4 @@
-"""独立插件 worker 的严格 JSON 请求/结果协议。"""
+"""Strict JSON request/result protocol for independent plugin workers."""
 import importlib
 import json
 import sys
@@ -13,17 +13,17 @@ from machinepilot.layout import Layout
 
 def engine_for(plugin_id):
     if plugin_id not in {'smart-clean','smart-git','smart-backup','smart-health','smart-service','smart-organizer','smart-dependency','smart-workspace'}:
-        raise ValueError('不是内置插件')
+        raise ValueError('Not a bundled plugin')
     return importlib.import_module('machinepilot.plugins.'+plugin_id.replace('-','_')+'.engine')
 
 
 def main(plugin_id=None):
     try:
         raw=sys.stdin.buffer.read(4*1024*1024+1)
-        if len(raw)>4*1024*1024:raise ValueError('worker 请求超过预算')
+        if len(raw)>4*1024*1024:raise ValueError('Worker request exceeds the budget')
         request=parse_json(raw.decode())
         resource=Resource.model_validate(request['resource'])
-        if plugin_id and resource.plugin!=plugin_id:raise ValueError('入口与资源插件不一致')
+        if plugin_id and resource.plugin!=plugin_id:raise ValueError('Entry point and resource plugin do not match')
         engine=engine_for(resource.plugin)
         layout=Layout.resolve(request.get('home'))
         state_path=Path(request['state_dir'])
@@ -45,12 +45,12 @@ def main(plugin_id=None):
             elif operation=='execute':
                 proposal=ActionPlan.model_validate(request['plan'])
                 if proposal.configuration!=resource.model_dump(mode='json') or proposal.plugin!=resource.plugin or proposal.resource_id!=resource.id:
-                    raise ValueError('计划配置/资源已失效')
-                if proposal.status not in {'ready','unchanged'}:raise ValueError('计划尚未就绪，不执行')
-                if not resource.enabled:raise ValueError('资源未启用')
+                    raise ValueError('Plan configuration or resource is stale')
+                if proposal.status not in {'ready','unchanged'}:raise ValueError('Plan is not ready; execution refused')
+                if not resource.enabled:raise ValueError('Resource is disabled')
                 for permission in proposal.required_permissions:context.need(permission)
                 result=engine.execute(resource,proposal,context).model_dump(mode='json')
-            else:raise ValueError('未知 worker 操作')
+            else:raise ValueError('Unknown worker operation')
         print(json.dumps({'ok':True,'result':result},ensure_ascii=False,allow_nan=False))
         return 0
     except Exception as error:

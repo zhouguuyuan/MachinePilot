@@ -7,20 +7,20 @@ A local-first maintenance workspace for developers and self-hosters, with one `m
 [![MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB.svg)](pyproject.toml)
 
-[Quick start](#quick-start) · [Capabilities](#eight-maintenance-tools-one-workspace) · [Platform guide](docs/platform.md) · [Contributing](CONTRIBUTING.md) · [简体中文](README.zh-CN.md)
+[Quick start](#quick-start) · [Capabilities](#eight-maintenance-tools-one-workspace) · [Platform guide](docs/platform.md) · [Contributing](CONTRIBUTING.md) · [Deployment](docs/deployment.md)
 
 MachinePilot brings cleanup, Git repositories, backups, host health, services, file organization, dependencies, and workspaces into one resource-based workflow. Deterministic policies handle execution; AI can help with onboarding, diagnosis, or review when you choose to enable it.
 
 ![MachinePilot onboarding: register a read-only resource, inspect it, and review a plan](docs/assets/console-onboarding.png)
 
-*The Chinese-language console is shown in an isolated demo environment, with no private production resources. See the [mobile layout](docs/assets/console-mobile.png).*
+*The console is shown in an isolated demo environment, with no private production resources. See the [mobile layout](docs/assets/console-mobile.png).*
 
 ## Start with one useful task
 
 | What you need | Where to begin |
 | --- | --- |
 | Inspect host health and learn the plan/result workflow | The read-only quick start below; no model credentials needed |
-| Understand recovery before cleaning or organizing files | [Plugin permissions and recovery boundaries](docs/platform.md#八插件的权限与恢复边界) |
+| Understand recovery before cleaning or organizing files | [Plugin permissions and recovery boundaries](docs/platform.md#eight-plugins-permissions-and-recovery) |
 | Bring established maintenance policies into the console | [Existing engines and migration](docs/legacy.md), preserving their authorization and scheduling owner |
 
 ## Why MachinePilot?
@@ -29,8 +29,6 @@ MachinePilot brings cleanup, Git repositories, backups, host health, services, f
 - **Authorize each resource.** Newly registered resources start disabled. Content reads, writes, network access, AI calls, service restarts, and permanent deletion have separate permissions.
 - **Start with no model credentials.** The read-only health walkthrough uses deterministic checks. Add model-backed assistance only where you need it.
 - **Keep a shared local history.** CLI and Web use the same configuration, queue, execution history, and available undo records.
-
-<a id="快速开始"></a>
 
 ## Quick start
 
@@ -52,7 +50,7 @@ Open **http://127.0.0.1:18787/**. In the overview:
 
 This walkthrough makes no model call, writes no managed file, and enables no business timer. Press `Ctrl+C` to stop the demo; its configuration and history remain in `.work/demo`.
 
-Prefer a terminal? Use the [equivalent CLI walkthrough](README.zh-CN.md#喜欢命令行) with the same `--home` directory. Choose either CLI registration or the Web wizard to avoid registering the same resource twice.
+Prefer a terminal? Use the [equivalent CLI walkthrough](docs/platform.md#run-a-read-only-path) with the same `--home` directory. Choose either CLI registration or the Web wizard to avoid registering the same resource twice.
 
 Install from source or a release wheel; the package is not currently published to PyPI. Persistent deployment and recovery are covered in the [deployment guide](docs/deployment.md).
 
@@ -75,7 +73,7 @@ Each tool has its own schema and dependency checks. See the [platform guide and 
 
 MachinePilot is an **early 0.3.0 release**. Begin with recoverable test resources rather than production cleanup or updates. Cancellation is not rollback; available recovery depends on the operation.
 
-Full live acceptance is still pending for OpenCode, rootless Docker, cloud restic, and paid-model combinations. Some network adapters retain local proxy assumptions; see [network limitations](docs/platform.md#网络与代理). Sandbox failures block execution rather than silently disabling isolation. Existing deployments should follow the [legacy and migration guide](docs/legacy.md).
+Full live acceptance is still pending for OpenCode, rootless Docker, cloud restic, and paid-model combinations. Some network adapters retain local proxy assumptions; see [network limitations](docs/platform.md#network-and-proxies). Sandbox failures block execution rather than silently disabling isolation. Existing deployments should follow the [legacy and migration guide](docs/legacy.md).
 
 ## Contribute
 

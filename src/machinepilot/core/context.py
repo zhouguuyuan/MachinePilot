@@ -1,4 +1,4 @@
-"""插件受控宿主接口；每个 worker 只有该资源的私有状态。"""
+"""Controlled host interfaces for plugins; each worker has only its resource-private state."""
 import os
 from pathlib import Path
 import re
@@ -22,7 +22,7 @@ class Context:
         name=self.resource.runtimes.get(phase)
         runtime=self.runtime_specs['runtimes'].get(name)
         if not runtime:
-            raise ConfigError('该阶段未选择已配置 Runtime')
+            raise ConfigError('No configured Runtime selected for this phase')
         from machinepilot.runtime_providers.router import invoke
         from .models import AgentRequest
         request=AgentRequest.model_validate(request)
@@ -33,22 +33,22 @@ class Context:
             from .agent_broker import invoke as delegated
             return delegated(os.environ['MACH_AGENT_BROKER'],request,phase)
         if runtime.get('kind')!='microagent' and self.isolated_worker:
-            raise ConfigError('当前 worker 未准备独立 CLI Runtime 沙箱入口，不尝试嵌套 namespace 或降级执行')
+            raise ConfigError('Worker lacks an independent CLI Runtime sandbox entry point; do not attempt nested namespaces or degraded execution')
         return invoke(runtime,request,self.runtime_specs['providers'],self.state.state/'agent',cancel_event=self.cancel_event)
 
     def need(self, action):
         if not hasattr(self.resource.permissions, action) or getattr(self.resource.permissions, action) is not True:
-            raise ConfigError('未授权操作：' + action)
+            raise ConfigError('Unauthorized operation: ' + action)
 
     def path(self, value, *, write=False, content=False):
         value = Path(value).expanduser().absolute()
         if value.resolve() != value:
-            raise ConfigError('路径含符号链接或逃逸')
+            raise ConfigError('Path contains symlinks or escapes its boundary')
         roots = list(self.resource.permissions.write_paths if write else self.resource.permissions.read_paths)
         if self.resource.path:
             roots.append(self.resource.path)
         if not any(value == Path(root) or value.is_relative_to(Path(root)) for root in roots):
-            raise ConfigError('路径不在资源授权范围内')
+            raise ConfigError('Path is outside the resource authorization scope')
         if content:
             self.need('read_content')
         return value
@@ -67,8 +67,8 @@ class Context:
 
     def secret(self, name):
         if not re.fullmatch(r'[A-Z_][A-Z0-9_]{0,127}', name or ''):
-            raise ConfigError('凭据只能引用明确的环境变量名')
+            raise ConfigError('Credentials must reference explicit environment-variable names')
         value = os.environ.get(name)
         if not value:
-            raise ConfigError('凭据环境变量未配置：' + name)
+            raise ConfigError('Credential environment variable is not configured: ' + name)
         return value

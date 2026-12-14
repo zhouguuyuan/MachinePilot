@@ -46,7 +46,7 @@ def _legacy_state(config):
         entries = sorted(config.paths.state.iterdir())
     except OSError:
         return []
-    # 本机宿主的全局目录与诊断证据不是旧单仓库任务；未知项仍由原迁移门禁拦截。
+    # Global host directories and diagnostic evidence are not legacy single-repository tasks; existing migration gates still block unknown items.
     host_names = re.compile(
         r"cache|clones|worktrees|ctx|scratch|publish|discovery\.json|local-run\.lock|"
         r"local-cost-\d{4}-\d\d-\d\d\.json|policy-before-publish-\d{8}\.json|"

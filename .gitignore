@@ -11,7 +11,7 @@ dist/
 !.env.example
 *.local.json
 
-# 本机工具配置、依赖和浏览器测试产物
+# Local tool configuration, dependencies, and browser-test output
 .claude/
 .omc/
 node_modules/
@@ -23,7 +23,7 @@ test-results/
 .coverage
 htmlcov/
 
-# 运行状态、日志与凭据不进入源码仓库
+# Keep runtime state, logs, and credentials out of source control
 *.log
 *.sqlite
 *.sqlite3

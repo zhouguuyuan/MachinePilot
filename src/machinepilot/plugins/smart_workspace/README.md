@@ -1,5 +1,5 @@
 # SmartWorkspace
 
-有界只读发现项目、venv、linked worktree、宿主关联监听端口和授权 Agent 状态。端口由宿主按进程 cwd 归属采样；不可读为 unknown/unavailable。目录年龄不证明任务结束或可删除。
+Discover projects, venvs, linked worktrees, host-associated listening ports, and authorized Agent state through bounded read-only inspection. Host sampling attributes ports by process cwd; unreadable ownership remains unknown/unavailable. Directory age proves neither task completion nor safe deletion.
 
-`mach resource discover ID` 或 Web 探测生成 Clean/Git/Backup 接收提案；Web 登记后始终禁用，无继承写入/AI/发布授权，接收插件执行自己的 Schema/路径/权限检查。Agent 状态正文需 read_content 与明确 read_paths。`mach plugin schema smart-workspace` 查看目录项、深度、时间和排除预算。不直接删除、合并或备份。
+`mach resource discover ID` or Web discovery produces Clean/Git/Backup proposals. Registration always leaves receiving resources disabled, without inherited write, AI, or publication permissions; each receiving plugin checks its own schema, paths, and permissions. Agent-state contents require read_content and explicit read_paths. Inspect directory-entry, depth, time, and exclusion budgets with `mach plugin schema smart-workspace`. Discovery never deletes, merges, or backs up directly.

@@ -1,4 +1,4 @@
-"""inventory.py 单元测试：基于临时真实 Git 仓库验证只读发现适配器。"""
+"""Read-only repository discovery tests using actual temporary Git repositories."""
 
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ INVENTORY_PATH = (Path(__file__).resolve().parents[2] / "src/machinepilot/plugin
 
 
 def _load_inventory_module():
-    """通过明确文件路径加载 inventory 模块，不依赖包安装或 __init__.py。"""
+    """Load inventory through its explicit file path, without package installation or __init__.py dependencies."""
     spec = importlib.util.spec_from_file_location("inventory", INVENTORY_PATH)
     if spec is None or spec.loader is None:
-        raise RuntimeError(f"无法加载模块: {INVENTORY_PATH}")
+        raise RuntimeError(f"Cannot load module: {INVENTORY_PATH}")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -29,7 +29,7 @@ inventory = _load_inventory_module()
 
 
 def _git(repo_dir: Path, *args: str) -> str:
-    """在临时测试仓库中执行 git 命令并返回标准输出。"""
+    """Run git in a temporary test repository and return stdout."""
     env = os.environ.copy()
     env["GIT_OPTIONAL_LOCKS"] = "0"
     env["GIT_TERMINAL_PROMPT"] = "0"
@@ -45,7 +45,7 @@ def _git(repo_dir: Path, *args: str) -> str:
 
 
 def _init_repo(repo_dir: Path, branch: str = "main") -> str:
-    """初始化一个带初始提交的真实临时 Git 仓库并返回 HEAD SHA。"""
+    """Initialize an actual temporary Git repository with an initial commit and return HEAD SHA."""
     repo_dir.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         ["git", "init", "-b", branch, str(repo_dir)],
@@ -63,10 +63,10 @@ def _init_repo(repo_dir: Path, branch: str = "main") -> str:
 
 
 class InventoryTestCase(unittest.TestCase):
-    """覆盖嵌套发现、worktree 去重、URL 脱敏、dirty 计数与限额截断。"""
+    """Cover nested discovery, worktree deduplication, URL redaction, dirty counts, and bounded truncation."""
 
     def test_nested_discovery_excludes_and_symlinks(self) -> None:
-        """验证嵌套仓库发现、指令文件收集、依赖目录排除与不跟随 symlink。"""
+        """Verify nested discovery, instruction collection, dependency exclusions, and no symlink following."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "workspace"
             outer = root / "outer"
@@ -101,7 +101,7 @@ class InventoryTestCase(unittest.TestCase):
             )
 
     def test_worktree_git_file_common_dir_dedup(self) -> None:
-        """验证 .git 文件型 worktree 与主仓库按 common_dir 去重并保留主路径。"""
+        """Deduplicate .git-file worktrees with their primary repository by common_dir, retaining the primary path."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "wt-root"
             main_repo = root / "main-repo"
@@ -119,7 +119,7 @@ class InventoryTestCase(unittest.TestCase):
             self.assertEqual(repo["common_dir"], os.path.realpath(main_repo / ".git"))
 
     def test_remote_url_credential_stripping_and_filtering(self) -> None:
-        """验证仅接受 github.com remote、剥离凭据且不在错误或输出中泄露认证信息。"""
+        """Accept only github.com remotes, strip credentials, and never expose authentication in errors or output."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "remotes"
             repo_https = root / "repo-https"
@@ -166,7 +166,7 @@ class InventoryTestCase(unittest.TestCase):
             self.assertIsNone(by_path[os.path.realpath(repo_gitlab)]["github_repo"])
 
     def test_dirty_rename_untracked_and_error_not_clean(self) -> None:
-        """验证 dirty/rename/untracked 精确计数、default_branch 提取与错误不当 clean。"""
+        """Verify exact dirty/rename/untracked counts, default_branch extraction, and failures never marked clean."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "dirty-check"
             repo_dirty = root / "repo-dirty"
@@ -175,12 +175,12 @@ class InventoryTestCase(unittest.TestCase):
             head_sha = _init_repo(repo_dirty, branch="main")
             _git(repo_dirty, "update-ref", "refs/remotes/origin/main", head_sha)
             _git(repo_dirty, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-            # 1 条重命名 + 1 条未跟踪文件 = 2 条 dirty 记录
+            # One rename plus one untracked file equals two dirty records
             _git(repo_dirty, "mv", "README.md", "README_NEW.md")
             (repo_dirty / "untracked.txt").write_text("new\n", encoding="utf-8")
 
             _init_repo(repo_corrupt, branch="main")
-            # 破坏索引使 git status 失败，验证不会误判为 clean
+            # Corrupt the index so git status fails; verify it is never mistaken for clean
             (repo_corrupt / ".git" / "index").write_bytes(b"corrupt-index-bytes")
 
             result = inventory.discover([str(root)])
@@ -197,7 +197,7 @@ class InventoryTestCase(unittest.TestCase):
             self.assertIn("error", corrupt_rec)
 
     def test_missing_file_roots_max_dirs_and_cli(self) -> None:
-        """验证缺失/文件根路径错误处理、max_dirs 严格截断及 python -I CLI 输出。"""
+        """Verify missing/file-root errors, strict max_dirs truncation, and python -I CLI output."""
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             missing_root = base / "does-not-exist"

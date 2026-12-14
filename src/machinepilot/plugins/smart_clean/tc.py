@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""T-C 的受信任项目入口；支持 python -I，不依赖当前工作目录。"""
+"""Trusted T-C project entry point supporting python -I without depending on the current working directory."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent / 'src'))

@@ -34,14 +34,14 @@ def test_runtime_change_invalidates_preview_and_queued_work(tmp_path):
         plan=app.plan('fixture')
         runtime(app,script+'\n# new configuration')
         with pytest.raises(ConfigError,match='Runtime'):app.submit('fixture',plan=plan)
-        # 两个测试屏障占住执行线程，让排队期间变化可稳定复现。
+        # Two test barriers hold execution threads to reproduce changes while queued deterministically.
         futures=[app.executor.pool.submit(release.wait,10) for _ in range(2)]
         plan=app.plan('fixture');queued=app.submit('fixture',plan=plan)
         with pytest.raises(BusyError):app.plugin_action('smart-organizer','disable')
         runtime(app,script+'\n# queued configuration changed')
         release.set()
         result=wait(app.layout,queued['run_id'])
-        assert result['status']=='blocked' and '版本' in result['result']['error'],result
+        assert result['status']=='blocked' and 'version' in result['result']['error'],result
         assert (root/'a.txt').read_text()=='original'
     finally:release.set();app.close()
 
@@ -55,7 +55,7 @@ def test_real_runtime_extension_install_sdk_call_cache_and_restore(tmp_path,monk
     app=Application(Layout.resolve(tmp_path/'control'))
     extension='smart-openai-json-runtime'
     try:
-        with pytest.raises(ConfigError,match='授权'):app.catalog.install('bundled:runtimes/openai-json')
+        with pytest.raises(ConfigError,match='permissions not explicitly granted'):app.catalog.install('bundled:runtimes/openai-json')
         app.catalog.install('bundled:runtimes/openai-json',grant=['network']);app.plugin_action(extension,'enable')
         resource(app.layout,'smart-git',root,{}, {'ai':True,'network':True,'read_content':True})
         saved=app.registry.get('fixture');saved.runtimes={'operate':'extension'}

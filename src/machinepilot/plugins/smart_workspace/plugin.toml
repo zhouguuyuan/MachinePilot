@@ -1,10 +1,10 @@
 [plugin]
 id = "smart-workspace"
-name = "开发工作空间"
+name = "Development workspaces"
 version = "0.3.0"
 api_version = 1
 entrypoint = "plugin.py"
-description = "项目、环境、worktree、端口与未完成状态关联"
+description = "Associations between projects, environments, worktrees, ports, and unfinished work"
 resource_types = ["workspace"]
 permissions = []
 dependencies = ["git"]

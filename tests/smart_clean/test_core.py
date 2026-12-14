@@ -1,4 +1,4 @@
-"""隔离临时 HOME；不触碰真实会话。"""
+"""Isolated temporary HOME; never touches real sessions."""
 import copy
 import os
 import sys
@@ -24,7 +24,7 @@ class CoreTests(unittest.TestCase):
             p.start()
         self.root = self.home / 'cache'
         self.root.mkdir()
-        self.policy = dict(id='test', name='测试', kind='directory', root=str(self.root),
+        self.policy = dict(id='test', name='Test', kind='directory', root=str(self.root),
                            enabled=False, retention_days=7)
 
     def tearDown(self):
@@ -142,10 +142,10 @@ class CoreTests(unittest.TestCase):
         with patch.object(runner,'system_install_state',side_effect=[False,True]):
             result=runner.perform(policy,False)
             self.assertEqual(result['status'],'needs_admin')
-            self.assertIn('未执行系统回收',result['output'])
+            self.assertIn('No system reclamation occurred',result['output'])
             result=runner.perform(policy,False)
             self.assertEqual(result['status'],'managed_native')
-            self.assertIn('不是本次回收成功',result['output'])
+            self.assertIn('does not prove reclamation succeeded',result['output'])
 
     def test_command_bounded_output_and_failure(self):
         r = runner.command(['/usr/bin/python3', '-I', '-c', 'print("x"*1000000);raise SystemExit(7)'])

@@ -1,4 +1,4 @@
-"""跨插件共享的严格数据契约；权限不从自然语言推断。"""
+"""Strict cross-plugin data contracts; permissions are never inferred from natural language."""
 from __future__ import annotations
 
 import math
@@ -37,7 +37,7 @@ class Permissions(Model):
         for value in values:
             path = Path(value).expanduser()
             if not path.is_absolute() or str(path.absolute()) != str(path.resolve()) or path == Path("/"):
-                raise ValueError("授权路径必须是无符号链接的非根绝对路径")
+                raise ValueError("Authorized paths must be absolute, symlink-free, and not filesystem roots")
         return values
 
 
@@ -56,9 +56,9 @@ class Schedule(Model):
     @model_validator(mode="after")
     def valid_trigger(self):
         if self.trigger == "cron" and not self.cron:
-            raise ValueError("cron 触发需要表达式")
+            raise ValueError("Cron triggers require an expression")
         if self.owner == "systemd" and not self.unit:
-            raise ValueError("systemd owner 需要明确 unit")
+            raise ValueError("A systemd owner requires an explicit unit")
         return self
 
 
@@ -81,9 +81,9 @@ class Resource(Model):
         if value is not None:
             path = Path(value).expanduser()
             if not path.is_absolute() or path.resolve() != path.absolute():
-                raise ValueError("资源路径必须是无符号链接的绝对路径")
+                raise ValueError("Resource paths must be absolute and symlink-free")
             if path == Path("/") or path in Path.home().parents or path == Path.home():
-                raise ValueError("不能将根目录或整个 HOME 注册为文件资源")
+                raise ValueError("The filesystem root or entire HOME cannot be registered as a file resource")
             return str(path)
         return value
 
@@ -107,7 +107,7 @@ class Manifest(Model):
     def relative_entry(cls, value):
         path = Path(value)
         if path.is_absolute() or ".." in path.parts or not path.parts:
-            raise ValueError("插件入口必须是包内相对路径")
+            raise ValueError("Plugin entry point must be relative to and within the package")
         return value
 
 

@@ -1,1 +1,1 @@
-"""MachinePilot 回环 HTTP API。"""
+"""MachinePilot loopback HTTP API."""

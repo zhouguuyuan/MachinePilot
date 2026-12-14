@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "machinepilot"
 version = "0.3.0"
-description = "本地优先、插件化的 AI-native 电脑维护平台"
+description = "Local-first, plugin-based AI-native computer maintenance platform"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []

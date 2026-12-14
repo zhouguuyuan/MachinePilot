@@ -1,1 +1,1 @@
-"""首版固定注册的管理能力；不加载任意第三方 Python 代码。"""
+"""Initially fixed management capabilities; arbitrary third-party Python code is not loaded."""

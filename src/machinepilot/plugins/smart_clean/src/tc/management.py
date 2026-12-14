@@ -1,4 +1,4 @@
-"""同一登记真源的编辑、启停与受限 service 请求。"""
+"""Edit, enable/disable, and restricted service requests through the same registry source of truth."""
 import copy
 import time
 import uuid
@@ -16,7 +16,7 @@ def persist(data, old):
         if result['returncode']:
             config.save(old, config.CONFIG)
             rollback = command(['/usr/bin/systemctl', '--user', 'start', '--wait', 'mach-clean-deploy.service'])
-            raise RuntimeError('部署刷新失败，登记已回退；沙箱恢复 rc=' + str(rollback['returncode']) + ': ' + result['output'])
+            raise RuntimeError('Deployment refresh failed and registry rolled back; sandbox restoration rc=' + str(rollback['returncode']) + ': ' + result['output'])
 
 
 def change(policy_id, *, enabled=None, replacement=None):
@@ -25,21 +25,21 @@ def change(policy_id, *, enabled=None, replacement=None):
         data = copy.deepcopy(old)
         matches = [p for p in data['policies'] if p['id'] == policy_id]
         if not matches:
-            raise ValueError('不存在的策略')
+            raise ValueError('Policy does not exist')
         p = matches[0]
         if replacement is not None:
             if (replacement.get('id') != policy_id or replacement.get('root') != p.get('root')
                     or replacement.get('kind') != p['kind'] or replacement.get('action') != p.get('action')):
-                raise ValueError('编辑不可更换 id、根、adapter 或固定动作；请重新接入')
+                raise ValueError('Editing cannot change id, root, adapter, or fixed action; enroll again')
             if p['kind'] == 'legacy_gc' and replacement.get('retention_days') != p.get('retention_days'):
-                raise ValueError('领域保留期由原项目正式命令定义；不能只改登记值，请由原owner更新unit后重新迁入')
+                raise ValueError('Domain retention belongs to the original project canonical command; do not change only the registry. Ask its owner to update the unit, then migrate again')
             p.clear()
             p.update(replacement, enabled=False)
         if enabled is not None:
             if enabled:
                 preview = perform(p, False)
                 if preview['status'] != 'success':
-                    raise Blocked('启用前预览未通过：' + str(preview))
+                    raise Blocked('Pre-enable preview failed: ' + str(preview))
             p['enabled'] = enabled
         config.validate(data)
         persist(data, old)
@@ -50,17 +50,17 @@ def change(policy_id, *, enabled=None, replacement=None):
 
 
 def enqueue(ids, apply=False):
-    """页面只写请求并启动受限 service，不在 Web 进程获得删除权限。"""
+    """The page only writes requests and starts a restricted service; the Web process never receives deletion permission."""
     with exclusive():
         data = config.load(config.CONFIG)
         policies = [p for p in data['policies'] if p['id'] in ids]
         if not ids or set(ids) != {p['id'] for p in policies}:
-            raise ValueError('请选择有效策略')
+            raise ValueError('Select a valid policy')
         if apply and any(not p['enabled'] for p in policies):
-            raise ValueError('执行前必须启用策略')
+            raise ValueError('Enable the policy before execution')
         path = config.STATE / 'request.json'
         if path.exists():
-            raise Blocked('已有手动请求待执行；检查 cleanup service 状态')
+            raise Blocked('A manual request is pending; inspect cleanup service state')
         request = {'id': str(uuid.uuid4()), 'ids': ids, 'apply': apply, 'at': time.time()}
         config.atomic_json(path, request)
     r = command(['/usr/bin/systemctl', '--user', 'start', '--wait', 'mach-clean-cleanup.service'], timeout=1850)
@@ -69,7 +69,7 @@ def enqueue(ids, apply=False):
         result = config.parse(result_path.read_text())
         if result.get('id') == request['id']:
             return result
-    raise RuntimeError('受限执行器未返回本次结果：' + r['output'])
+    raise RuntimeError('Restricted executor did not return this request result: ' + r['output'])
 
 
 def consume_request():
@@ -78,15 +78,15 @@ def consume_request():
         return None
     request = config.parse(path.read_text())
     if set(request) != {'id', 'ids', 'apply', 'at'} or type(request['apply']) is not bool or not isinstance(request['ids'], list):
-        raise ValueError('手动请求格式错误')
+        raise ValueError('Invalid manual request format')
     data = config.load(config.CONFIG)
     policies = [p for p in data['policies'] if p['id'] in request['ids']]
     if set(request['ids']) != {p['id'] for p in policies} or not policies:
-        raise ValueError('请求策略不存在')
+        raise ValueError('Requested policy does not exist')
     if request['apply'] and any(not p['enabled'] for p in policies):
-        raise Blocked('请求策略已停用')
+        raise Blocked('Requested policy is disabled')
     if time.time() - request['at'] > 600:
-        result = {'id': request['id'], 'status': 'failed', 'error': '手动请求已过10分钟，未执行；请重新预览'}
+        result = {'id': request['id'], 'status': 'failed', 'error': 'Manual request is over ten minutes old and was not executed; preview again'}
     else:
         results = [perform(p, request['apply']) for p in policies]
         from .runner import retire

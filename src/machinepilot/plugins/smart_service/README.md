@@ -1,5 +1,5 @@
 # SmartService
 
-只管理明确登记的 systemd user unit 或已部署 rootless Compose 标签容器。恢复需 service_restart，受冷却/每小时次数约束；先复核身份与状态，执行后再次健康检查。HTTP/TCP 另需 network，日志正文另需 read_content。
+Manage explicitly registered systemd user units or deployed rootless Compose containers identified by exact labels. Recovery requires service_restart, cooldown, and hourly budgets, with identity/state checks before execution and health checks afterward. HTTP/TCP checks additionally need network; log contents need read_content.
 
-Compose 需 compose_file、compose_project、service、docker_host，socket 限当前用户 `/run/user/UID` 且 daemon 必须证明 rootless。宿主窄接口只对精确标签关联的已有 container ID start/stop/restart，不开放 socket，不执行 up/build/exec，不创建未知服务。`mach plugin schema smart-service` 查看 Schema；缺依赖或状态未知即阻断，取消不承诺撤销已提交动作。
+Compose requires compose_file, compose_project, service, and docker_host. The socket must belong to the current user under `/run/user/UID`, and the daemon must establish rootless operation. A narrow host interface starts/stops/restarts only existing container IDs matching exact labels. It never exposes sockets, runs up/build/exec, or creates unknown services. Inspect `mach plugin schema smart-service`; missing dependencies and unknown state block execution. Cancellation cannot promise to undo submitted actions.

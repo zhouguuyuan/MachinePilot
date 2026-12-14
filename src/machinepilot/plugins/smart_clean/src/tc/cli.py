@@ -1,4 +1,4 @@
-"""统一 CLI；默认预览，apply 明确启用登记策略。"""
+"""Unified CLI; preview by default, with explicit apply for enabled registered policies."""
 import argparse
 import json
 import sys
@@ -17,12 +17,12 @@ def report(value):
 def select(data, ids):
     found = [p for p in data['policies'] if not ids or p['id'] in ids]
     if ids and set(ids) != {p['id'] for p in found}:
-        raise ValueError('选择了不存在的策略')
+        raise ValueError('Selected policy does not exist')
     return found
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='T-C 本机集中清理：规则登记、预览、原生执行与调度')
+    ap = argparse.ArgumentParser(description='T-C local cleanup: policy registration, preview, native execution, and scheduling')
     sub = ap.add_subparsers(dest='action', required=True)
     sub.add_parser('schema')
     init = sub.add_parser('init')
@@ -35,9 +35,9 @@ def main(argv=None):
             p.add_argument('--apply', action='store_true')
     p = sub.add_parser('enroll')
     p.add_argument('root', type=Path)
-    p.add_argument('--advisor', type=Path, help='明确选择的本地advisor绝对可执行路径，最小化JSON事实stdin')
+    p.add_argument('--advisor', type=Path, help='Explicit absolute executable path for a local advisor; minimized JSON facts on stdin')
     p.add_argument('--import-proposal', type=Path)
-    p.add_argument('--register', action='store_true', help='只登记disabled提案，不自动授权删除')
+    p.add_argument('--register', action='store_true', help='Register a disabled proposal only; never authorize deletion automatically')
     p = sub.add_parser('prepare')
     p.add_argument('id')
     p = sub.add_parser('enable')
@@ -51,7 +51,7 @@ def main(argv=None):
             report(config.schema())
         elif args.action == 'init':
             if config.CONFIG.exists():
-                raise ValueError('登记表已存在，不覆盖')
+                raise ValueError('Registry exists; no overwrite')
             config.save(config.parse(args.example.read_text()), config.CONFIG)
             report({'created': str(config.CONFIG)})
         elif args.action == 'list':
@@ -66,7 +66,7 @@ def main(argv=None):
             policies = select(data, args.ids)
             apply = args.action == 'run' and args.apply
             if apply and any(not p['enabled'] for p in policies):
-                raise ValueError('策略尚未启用；先预览并运行 enable')
+                raise ValueError('Policy is disabled; preview and run enable first')
             results = run(policies, apply)
             report(results)
             if any(r['status'] in {'blocked', 'failed', 'degraded', 'needs_admin', 'unverified'} for r in results):
@@ -76,13 +76,13 @@ def main(argv=None):
             result = inspect(args.root)
             if args.advisor or args.import_proposal:
                 if 'proposal' not in result:
-                    raise ValueError('根目录不符合接入条件')
+                    raise ValueError('Root directory does not meet enrollment requirements')
                 proposal = advisor(result, [str(args.advisor.resolve())]) if args.advisor else accept_proposal(
                     config.parse(args.import_proposal.read_text()), result['proposal']['root'])
                 result.update(proposal=proposal, decision='review_required')
             if args.register:
                 if 'proposal' not in result:
-                    raise ValueError('目录被阻断，不能登记')
+                    raise ValueError('Directory is blocked; registration refused')
                 data = config.load(config.CONFIG)
                 with exclusive():
                     data['policies'].append(result['proposal'])
@@ -133,9 +133,9 @@ def main(argv=None):
         elif args.action == 'web-request':
             from .web import operation
             raw=sys.stdin.buffer.read(131073)
-            if not 0<len(raw)<=131072:raise ValueError('兼容请求体必须为1至128KiB')
+            if not 0<len(raw)<=131072:raise ValueError('Compatibility request body must be from 1 byte to 128 KiB')
             body=config.parse(raw.decode())
-            if not isinstance(body,dict) or set(body)!={'path','body'}:raise ValueError('兼容请求格式不合法')
+            if not isinstance(body,dict) or set(body)!={'path','body'}:raise ValueError('Invalid compatibility request format')
             result=operation(body['path'],body['body'])
             report(result)
             return 1 if isinstance(result,dict) and result.get('status') in {'failed','blocked'} else 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""绑定 merge SHA 的最小部署适配器（github 只读观察 / command 受控执行），不复制发布状态机。"""
+"""Minimal deployment adapter bound to merge SHA: read-only GitHub observation or controlled command execution, without duplicating the publication state machine."""
 from __future__ import annotations
 
 import importlib.util
@@ -27,7 +27,7 @@ DEPLOY_STATUSES = frozenset({"none", "not_configured", "blocked", "waiting", "fa
 def _load_baton_statefile():
     spec = importlib.util.spec_from_file_location("local_baton_loader", ROOT / "integration" / "run_baton.py")
     if spec is None or spec.loader is None:
-        raise RuntimeError("无法加载 integration/run_baton.py")
+        raise RuntimeError("Cannot load integration/run_baton.py")
     loader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loader)
     loader.load_baton()
@@ -40,7 +40,7 @@ statefile = _load_baton_statefile()
 
 def _result(status: str, repo: str, merged_sha: str, reason: str, **extra: Any) -> dict[str, Any]:
     if status not in DEPLOY_STATUSES:
-        raise ValueError(f"非法部署状态: {status}")
+        raise ValueError(f"Invalid deployment status: {status}")
     payload: dict[str, Any] = {
         "status": status,
         "repo": repo,
@@ -178,7 +178,7 @@ def _decode_bytes(raw: bytes | str) -> str:
 def _gh_api_json(repo: str, endpoint: str, runner: Callable[..., dict[str, Any]], timeout: float) -> tuple[Any, str | None]:
     argv = ["gh", "api", endpoint]
     try:
-        # gh 观察请求沿用宿主代理；不扩大命令式部署的环境白名单。
+        # GitHub observation retains host proxy settings; do not expand the command-deployment environment allowlist.
         env = _build_command_env([
             "GH_TOKEN", "GITHUB_TOKEN",
             "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
@@ -272,7 +272,7 @@ def _reconcile_github(
     if run_status in ("queued", "in_progress", "waiting", "requested", "pending"):
         return _result("waiting", repo, merged_sha, "workflow_in_progress", environment=environment, workflow=workflow, run_id=latest_run.get("id"))
     if conclusion == "success" and run_status == "completed":
-        # 同 SHA 的另一个 workflow 也可能部署；必须有状态日志指向指定 run 的关联证据。
+        # Another workflow may deploy the same SHA; require status-log evidence linking the specified run.
         if deployment_success is not None:
             run_url = f"https://github.com/{repo}/actions/runs/{latest_run.get('id')}"
             linked = deployment_log_url == run_url or deployment_log_url.startswith(run_url + "/")
@@ -389,7 +389,7 @@ def _reconcile_command(
             return _result("healthy", repo, merged_sha, "already_deployed", target=target, attempted_deploy=False)
         if prev_status == "failed":
             return _result("failed", repo, merged_sha, "previous_deploy_failed_no_retry", target=target, attempted_deploy=False)
-        # intent / unknown：不重放部署副作用，先通过 health 判断同 SHA 是否已真实部署
+        # For intent/unknown, do not replay deployment side effects; check health first for actual deployment of the same SHA
         h_status, h_reason = _check_health(health_argv, merged_sha, env, float(health_timeout), runner)
         if h_status == "healthy":
             _write_receipt(receipt_file, {
@@ -411,7 +411,7 @@ def _reconcile_command(
         })
         return _result("unknown", repo, merged_sha, f"intent_exists_{h_reason}", target=target, attempted_deploy=False)
 
-    # 先持久化 intent，再执行有副作用的部署命令
+    # Persist intent before executing deployment commands with side effects
     _write_receipt(receipt_file, {
         "repo": repo,
         "merged_sha": merged_sha,
@@ -490,7 +490,7 @@ def reconcile(
     *,
     runner: Callable[..., dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """根据 policy 与绑定 merge SHA 的部署状态，返回真实部署结果。"""
+    """Return actual deployment results from policy and state bound to the merge SHA."""
     if not isinstance(merged_sha, str) or not SHA_RE.fullmatch(merged_sha):
         return _result("blocked", str(repo), str(merged_sha), "invalid_merged_sha")
     normalized_sha = merged_sha.lower()

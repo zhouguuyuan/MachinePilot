@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""管理员安装的固定维护程序；不读取用户登记表、不执行用户命令。"""
+"""Administrator-installed fixed maintenance program; never reads user registries or executes user commands."""
 import argparse
 import json
 import os
@@ -32,11 +32,11 @@ def call(argv, timeout=120):
 def checked(path):
     p = Path(path)
     if p.is_symlink() or p.resolve() != p:
-        raise RuntimeError('拒绝符号链接：' + str(p))
+        raise RuntimeError('Symlink refused: ' + str(p))
     if p.exists():
         s = p.stat()
         if s.st_uid != 0 or not stat.S_ISREG(s.st_mode) or s.st_mode & 0o022:
-            raise RuntimeError('需要 root-owned 非组/全局可写普通文件：' + str(p))
+            raise RuntimeError('Requires a root-owned regular file without group/world write permission: ' + str(p))
     return p
 
 
@@ -45,7 +45,7 @@ def write(path, text):
     p.parent.mkdir(parents=True, exist_ok=True)
     temp = p.with_name(p.name + '.t-c-new')
     fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
-    os.fchmod(fd, 0o644)  # 原生配置与公开状态不得被调用方的077 umask意外变成私有文件。
+    os.fchmod(fd, 0o644)  # Caller umask 077 must not accidentally make native configuration or public status private.
     try:
         with os.fdopen(fd, 'w') as f:
             f.write(text)
@@ -58,7 +58,7 @@ def write(path, text):
 
 def rotate_config(text):
     if text.count('{') != 1 or text.count('}') != 1 or '/usr/lib/rsyslog/rsyslog-rotate' not in text:
-        raise RuntimeError('rsyslog 轮转结构与已审查版本不同，未改写')
+        raise RuntimeError('rsyslog rotation layout differs from the reviewed version; unchanged')
     lines = [line for line in text.splitlines() if not line.strip().startswith(('rotate ', 'weekly', 'daily', 'maxsize ', 'delaycompress'))]
     i = lines.index('{') + 1
     lines[i:i] = ['\trotate 7', '\tdaily', '\tmaxsize 100M']
@@ -68,13 +68,13 @@ def rotate_config(text):
 def status_directory():
     directory = Path('/etc/t-c')
     if directory.is_symlink() or directory.resolve() != directory:
-        raise RuntimeError('状态目录含链接，未改变权限')
+        raise RuntimeError('State directory contains symlinks; permissions unchanged')
     directory.mkdir(mode=0o755, exist_ok=True)
     s = directory.stat()
     if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.geteuid() or s.st_mode & 0o022:
-        raise RuntimeError('状态目录owner/类型/写权限异常，未改变权限')
+        raise RuntimeError('Unexpected state-directory owner, type, or write permissions; permissions unchanged')
     if {p.name for p in directory.iterdir()} - {'installed.json'}:
-        raise RuntimeError('状态目录有未识别文件，拒绝公开其目录权限')
+        raise RuntimeError('State directory contains unknown files; public directory permissions refused')
     if (directory / 'installed.json').exists():
         checked(directory / 'installed.json')
     os.chmod(directory, 0o755)
@@ -82,7 +82,7 @@ def status_directory():
 
 
 def inventory():
-    # 固定只读范围；业务卷、容器与未知个人文件不因“可回收”字样被删除。
+    # Fixed read-only scope; business volumes, containers, and unknown personal files are never deleted merely because space is labeled reclaimable.
     probes = {
         'system_capacity': ['/usr/bin/du', '-x', '-B1', '--max-depth=1', '--exclude=/var/lib/docker',
                             '/var/lib', '/var/cache', '/root', '/opt'],
@@ -94,7 +94,7 @@ def inventory():
         probes['docker_capacity'] = ['/usr/bin/docker', 'system', 'df']
     results = {}
     if 'docker_capacity' not in probes:
-        results['docker_capacity'] = {'status': 'unavailable', 'error': '固定Docker CLI /usr/bin/docker 不存在，未盘点容器占用'}
+        results['docker_capacity'] = {'status': 'unavailable', 'error': 'Fixed Docker CLI /usr/bin/docker is missing; container usage was not inventoried'}
     for name, argv in probes.items():
         try:
             results[name] = {'status': 'success', 'output': call(argv, timeout=150)}
@@ -113,7 +113,7 @@ def inventory():
 def install():
     originals = BASE / 'system-originals.json'
     if originals.exists():
-        raise RuntimeError('已安装或保留了恢复记录；先 status/restore，不覆盖原备份')
+        raise RuntimeError('Already installed or recovery record exists; inspect status/restore first without overwriting the original backup')
     contents = dict(FILES)
     rsyslog = checked('/etc/logrotate.d/rsyslog')
     if rsyslog.exists():
@@ -122,7 +122,7 @@ def install():
     for name in contents:
         p = checked(name)
         if p.exists() and name != str(rsyslog) and not p.read_text().startswith(MARKER):
-            raise RuntimeError('不覆盖其它 owner 的配置：' + name)
+            raise RuntimeError('Do not overwrite configuration owned by others: ' + name)
         previous[name] = p.read_text() if p.exists() else None
     BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
     write(originals, json.dumps(previous, ensure_ascii=False, indent=2))
@@ -169,8 +169,8 @@ def snap_cleanup():
             continue
         name, revision = fields[0], fields[2]
         if not name.replace('-', '').isalnum() or not revision.isdigit():
-            raise RuntimeError('未识别的 Snap 名称或修订')
-        # snap remove --revision 不卸载当前修订；每次用新鲜官方列表筛 disabled。
+            raise RuntimeError('Unrecognized Snap name or revision')
+        # snap remove --revision does not uninstall the current revision; select disabled revisions from a fresh official list each time.
         call(['/usr/bin/snap', 'remove', name, '--revision=' + revision], timeout=180)
         removed.append({'name': name, 'revision': revision})
     return removed
@@ -178,10 +178,10 @@ def snap_cleanup():
 
 def reclaim():
     if not Path('/etc/t-c/installed.json').is_file():
-        raise RuntimeError('先安装固定配置')
+        raise RuntimeError('Install the fixed configuration first')
     p = Path('/var/log/syslog')
     if p.is_symlink() or p.resolve() != p:
-        raise RuntimeError('syslog 路径含链接，未回收')
+        raise RuntimeError('syslog path contains symlinks; no reclamation performed')
     allowed_uids = {0, pwd.getpwnam('syslog').pw_uid}
     old_bytes = 0
     if p.exists():
@@ -189,7 +189,7 @@ def reclaim():
         try:
             s = os.fstat(fd)
             if not stat.S_ISREG(s.st_mode) or s.st_uid not in allowed_uids:
-                raise RuntimeError('syslog 身份不符合预期')
+                raise RuntimeError('Unexpected syslog identity')
             old_bytes = s.st_size
             os.lseek(fd, max(0, old_bytes - 131072), os.SEEK_SET)
             sample = os.read(fd, 131072)
@@ -213,11 +213,11 @@ def main():
         g.add_argument('--' + arg, action='store_true')
     args = ap.parse_args()
     if os.geteuid() != 0:
-        raise RuntimeError('需要管理员执行；不要把用户可写程序交给 root 定时运行')
+        raise RuntimeError('Administrator execution required; never schedule user-writable programs as root')
     checked(Path(__file__).resolve())
     if args.repair_status:
         directory = status_directory()
-        # 仅将固定公开配置恢复为0644；原始备份与故障样本仍在私有BASE下。
+        # Restore only fixed public configuration to 0644; original backups and failure samples remain under private BASE.
         for name in [*FILES, '/etc/t-c/installed.json']:
             p = checked(name)
             if p.exists():

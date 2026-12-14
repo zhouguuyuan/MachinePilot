@@ -1,11 +1,11 @@
 [plugin]
 id = "smart-directory-count"
-name = "目录元数据计数"
+name = "Directory metadata count"
 version = "1.0.0"
 api_version = 1
 type = "management-plugin"
 entrypoint = "plugin.py"
-description = "SDK 示例：只读统计登记目录的顶层对象，不读取正文。"
+description = "SDK example: count top-level entries in a registered directory without reading file contents."
 permissions = []
 resource_types = ["directory"]
 dependencies = []

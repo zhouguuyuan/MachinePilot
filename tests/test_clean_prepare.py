@@ -31,14 +31,14 @@ def domain(tmp_path,monkeypatch):
     monkeypatch.setattr(deploy,'command',command)
     monkeypatch.setattr(runner,'command',command)
     monkeypatch.setattr(management,'command',command)
-    # 真实 systemd-analyze 由独立测试验证；其余 fixture 不连接宿主服务管理器。
+    # A separate test checks actual systemd-analyze; other fixtures never connect to the host service manager.
     monkeypatch.setattr(deploy,'verify',lambda contents:None)
     return fixture,policy,registry,state,units
 
 
 def test_disabled_domain_has_legal_prepare_enable_install_path(domain):
     fixture,policy,registry,state,units=domain
-    with pytest.raises(Exception,match='启用前预览'):management.change(policy['id'],enabled=True)
+    with pytest.raises(Exception,match='Pre-enable preview'):management.change(policy['id'],enabled=True)
     before=registry.read_bytes()
     prepared=deploy.prepare(policy['id'])
     assert prepared['enabled'] is False and prepared['ownership_transferred'] is False and prepared['helpers_executed'] is False
@@ -70,7 +70,7 @@ def test_prepare_rejects_unsafe_or_inflight_source_without_side_effect(domain,fa
 def test_prepared_domain_still_requires_real_preview_success(domain):
     fixture,policy,registry,state,units=domain
     deploy.prepare(policy['id']);fixture['preview_rc']=1
-    with pytest.raises(Exception,match='启用前预览'):management.change(policy['id'],enabled=True)
+    with pytest.raises(Exception,match='Pre-enable preview'):management.change(policy['id'],enabled=True)
     assert config.load(registry)['policies'][0]['enabled'] is False
     assert not (state/'migration.json').exists()
 

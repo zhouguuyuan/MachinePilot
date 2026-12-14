@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "长期服务",
+  "title": "Long-running services",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -19,11 +19,11 @@
     },
     "compose_project": {
       "type": "string",
-      "description": "现有容器的 com.docker.compose.project 标签"
+      "description": "The com.docker.compose.project label of an existing container"
     },
     "docker_host": {
       "type": "string",
-      "description": "显式 rootless Unix socket，仅接受当前用户 /run/user/UID 内路径"
+      "description": "Explicit rootless Unix socket; accepts only paths under the current user /run/user/UID"
     },
     "service": {
       "type": "string"

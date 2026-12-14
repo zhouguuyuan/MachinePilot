@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "版本化备份",
+  "title": "Versioned backups",
   "type": "object",
   "additionalProperties": false,
   "properties": {

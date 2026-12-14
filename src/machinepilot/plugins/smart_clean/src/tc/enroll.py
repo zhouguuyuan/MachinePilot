@@ -1,4 +1,4 @@
-"""离线接入识别与可选 JSON advisor。模型建议不是删除授权。"""
+"""Offline enrollment recognition and an optional JSON advisor. Model suggestions never authorize deletion."""
 import collections
 import json
 import os
@@ -13,9 +13,9 @@ from .engine import Blocked
 def inspect(root):
     root = Path(root).expanduser().absolute()
     if not root.is_dir() or root.resolve() != root:
-        raise ValueError('需要存在、无祖先链接的精确目录')
+        raise ValueError('Requires an existing exact directory without ancestor symlinks')
     if not root.is_relative_to(config.HOME) or root == config.HOME:
-        raise ValueError('仅接入当前用户 HOME 内的精确目录')
+        raise ValueError('Enroll only exact directories inside the current user HOME')
     counts = collections.Counter()
     ages = collections.Counter()
     total = 0
@@ -37,7 +37,7 @@ def inspect(root):
             if p.is_symlink():
                 continue
             scanned += 1
-            counts[p.suffix[:20] or '(无后缀)'] += 1
+            counts[p.suffix[:20] or '(no extension)'] += 1
             days = (time.time() - s.st_mtime) / 86400
             ages['<7d' if days < 7 else '7-29d' if days < 30 else '30d+'] += 1
             if (s.st_dev, s.st_ino) not in seen:
@@ -48,22 +48,22 @@ def inspect(root):
     p = {'id': 'folder-' + str(int(time.time() * 1000)), 'name': root.name,
          'kind': 'directory', 'root': str(root), 'enabled': False,
          'retention_days': 14, 'interval_hours': 24, 'exclude': [],
-         'origin': '离线目录规则识别，未读取正文'}
+         'origin': 'Offline directory-rule recognition without reading file contents'}
     decision = 'review_required'
     if root == config.HOME / '.claude/projects':
-        p.update(id='claude-sessions', name='Claude 过期会话', kind='claude_sessions', min_keep=3)
+        p.update(id='claude-sessions', name='Expired Claude sessions', kind='claude_sessions', min_keep=3)
         decision = 'recognized'
     elif root == config.HOME / '.claude/AgentOS/tmp':
-        p.update(id='claude-outputs', name='Claude 临时任务输出', kind='claude_outputs', retention_days=7)
+        p.update(id='claude-outputs', name='Temporary Claude task output', kind='claude_outputs', retention_days=7)
         decision = 'recognized'
     elif root in {config.HOME / '.cache/uv', config.HOME / '.cache/pip', config.HOME / '.npm/_cacache'}:
         action = 'npm' if root.name == '_cacache' else root.name
-        p.update(id=action + '-cache', name=action + ' 官方缓存', kind='package_cache', action=action,
+        p.update(id=action + '-cache', name=action + ' Official cache', kind='package_cache', action=action,
                  interval_hours=168)
         decision = 'recognized'
     elif root.name.lower() in {'log', 'logs', 'tmp', 'temp', 'jcef_cache', 'thumbnails'} or root.parent.name == 'codex-runtimes':
         decision = 'recognized'
-    # 专业目录不能偷偷降级为通用目录。
+    # Specialized directories must never silently degrade into generic directory policies.
     try:
         config.validate_policy(p)
     except ValueError as exc:
@@ -76,13 +76,13 @@ def inspect(root):
 
 def advisor(report, argv):
     if not argv or not isinstance(argv, list) or not all(isinstance(x, str) for x in argv) or not Path(argv[0]).is_absolute():
-        raise ValueError('advisor 需为明确的绝对可执行路径 argv 数组；不使用 shell')
+        raise ValueError('Advisor requires explicit argv with an absolute executable path, without a shell')
     request = {'version': 1, 'facts': report['facts'],
                'allowed_kinds': ['directory'],
-               'instruction': '只输出一项 disabled 的 T-C policy JSON；root 必须为 __ROOT__；禁止命令、代码、扩大范围。',
+               'instruction': 'Return exactly one disabled T-C policy JSON object. root must be __ROOT__. Do not include commands or code, or expand scope.',
                'policy_schema': config.schema()['properties']['policies']['items']}
-    # 不发送本机绝对根、目录名称、正文或凭据。调用由用户手动明确选择，不进入定时链。
-    # 本地离线 advisor 无 HOME、无网络、无宿主可写目录；不授予清理执行权限。
+    # Never send local absolute roots, directory names, file contents, or credentials. Only an explicit manual user choice invokes the advisor, never scheduling.
+    # The local offline advisor has no HOME, network, or host-writable directories, and receives no cleanup execution permission.
     from .runner import command
     sandbox = ['/usr/bin/bwrap', '--unshare-all', '--die-with-parent', '--new-session',
                '--ro-bind', '/usr', '/usr', '--ro-bind', '/lib', '/lib',
@@ -92,20 +92,20 @@ def advisor(report, argv):
                '--ro-bind', argv[0], '/advisor', '--chdir', '/tmp', '/advisor', *argv[1:]]
     result = command(sandbox, input_text=json.dumps(request, ensure_ascii=False), timeout=60)
     if result['returncode']:
-        raise Blocked('advisor 沙箱执行失败，目录保持待审：' + result['output'])
+        raise Blocked('Advisor sandbox execution failed; directory remains pending review: ' + result['output'])
     if result['output_truncated']:
-        raise ValueError('advisor 输出超出16KiB')
+        raise ValueError('Advisor output exceeds 16 KiB')
     p = config.parse(result['output'])
     return accept_proposal(p, report['proposal']['root'])
 
 
 def accept_proposal(p, root):
     if not isinstance(p, dict) or p.get('enabled') is not False:
-        raise ValueError('advisor/导入提案必须明确 disabled，不能自行启用')
+        raise ValueError('Advisor and imported proposals must be explicitly disabled and cannot enable themselves')
     if p.get('root') not in {'__ROOT__', str(root)}:
-        raise ValueError('提案改变了调用方选定根目录')
+        raise ValueError('Proposal changed the caller-selected root directory')
     if p.get('kind') != 'directory':
-        raise ValueError('advisor 只能建议普通目录，专业类型只能由内置规则接入')
+        raise ValueError('Advisor can suggest ordinary directories only; specialized types require built-in enrollment rules')
     proposed = dict(p, root=str(root))
     config.validate_policy(proposed)
     return proposed

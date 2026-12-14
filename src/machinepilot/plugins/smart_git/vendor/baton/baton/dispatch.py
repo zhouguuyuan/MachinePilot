@@ -218,7 +218,7 @@ def _dispatch(vendor, role, prompt, tag, cwd, settings, output, env, hooks, *, c
 
     from . import local
     if local.enabled() and (env.dirs.state / "local-permission-block.json").exists():
-        return result(1, "failure", "RESULT: blocked permission_denied；已有权限拒绝，不自动重放")
+        return result(1, "failure", "RESULT: blocked permission_denied; an existing permission denial prevents automatic replay")
     if why := vendors.vendor_blocked(state, vendor):
         return result(75, "deferred", "", defer=why)
     if not continues_step:
@@ -272,7 +272,7 @@ def _dispatch(vendor, role, prompt, tag, cwd, settings, output, env, hooks, *, c
         request = Request(vendor=vendor, role=role, prompt=prompt_text, cwd=Path(cwd), log=run_log,
                           minutes=run_minutes, model=model, otel=adapter.request_otel(run),
                           env=child_overrides, recover_interrupt=recover_interrupt, resume=resume, **run_options)
-        # CLI 初始化必须先于控制文件基线，覆盖全部角色而不仅是 scan。
+        # CLI initialization precedes the control-file baseline for every role, not only scan.
         if local.enabled():
             local.prepare_git_controls(cwd)
         # No run may change what git executes for the runner afterwards (config, hooks).

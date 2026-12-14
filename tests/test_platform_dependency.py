@@ -44,7 +44,7 @@ def test_real_offline_uv_update_validation_and_undo(tmp_path,validation_ok):
         else:
             assert result['status']=='success',result
             assert '1.0.1' in (root/'pyproject.toml').read_text()
-            # 平台承诺应用声明/锁文件，不暗中替换正在使用的源 venv。
+            # The platform applies manifests/lockfiles without silently replacing an in-use source venv.
             old=run_process([str(root/'.venv/bin/python'),'-I','-c','import machfixture;print(machfixture.__version__)'])
             assert old['stdout'].strip()=='1.0.0'
             restored=wait(layout,executor.submit('fixture',source_run=result['id'])['run_id'])

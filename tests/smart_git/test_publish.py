@@ -1,4 +1,4 @@
-"""publish.py 连接行为测试：仅使用临时 Git fixtures 与 unittest mocks，不联网也不调用真实模型或 GitHub。"""
+"""Publication integration uses temporary Git fixtures and unittest mocks, never networks, real models, or GitHub."""
 from __future__ import annotations
 
 import importlib.util
@@ -100,13 +100,13 @@ class _FakeHost:
                     if callable(resp):
                         return resp(args)
                     return _completed(args, stdout=json.dumps(resp))
-            raise AssertionError(f"未模拟的 gh 调用: {args}")
+            raise AssertionError(f"Unmocked gh call: {args}")
         if args[:4] == ["git", "config", "--global", "--get"]:
             val = self.git_identity.get(args[4], "")
             return _completed(args, stdout=val + ("\n" if val else ""))
         res = subprocess.run(args, cwd=cwd, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
         if check and res.returncode:
-            raise RuntimeError(f"命令失败: {res.returncode}")
+            raise RuntimeError(f"Command failed: {res.returncode}")
         return res
 
     def git(self, path, *args, **kwargs):
@@ -128,7 +128,7 @@ class _FakeHost:
     def module(self, name, filename):
         if name in self.modules:
             return self.modules[name]
-        raise AssertionError(f"未模拟的模块加载: {name} ({filename})")
+        raise AssertionError(f"Unmocked module load: {name} ({filename})")
 
 
 class RemoteInfoTests(unittest.TestCase):
@@ -231,10 +231,10 @@ class PrepareCloneTests(unittest.TestCase):
         self.assertEqual((inv.dirs.clone / "app.py").read_text(), "remote_v1\n")
         self.assertFalse((inv.dirs.clone / "local_only.py").exists())
         self.assertFalse((inv.dirs.clone / "dirty_untracked.txt").exists())
-        # 原 source 脏内容完全不变
+        # Original dirty source content remains unchanged
         self.assertEqual((source / "app.py").read_text(), "dirty_tracked\n")
         self.assertEqual((source / "dirty_untracked.txt").read_text(), "secret_dirty\n")
-        # origin 保持 HTTPS canonical URL
+        # origin retains its canonical HTTPS URL
         origin_url = _real_git(inv.dirs.clone, "remote", "get-url", "origin").stdout.decode().strip()
         self.assertEqual(origin_url, "https://github.com/owner/repo.git")
 
@@ -307,7 +307,7 @@ class FileFindingTests(unittest.TestCase):
             {"number": 42, "body": f"Body\n\n{marker}\n", "user": {"login": "alice"}},
         ]
 
-        with patch.object(pr, "create_issue", side_effect=AssertionError("禁止重复创建 issue")):
+        with patch.object(pr, "create_issue", side_effect=AssertionError("Duplicate issue creation forbidden")):
             issue = publish.file_finding(_base_policy(), self.inv, receipt, self.receipt_path, self.host, self.info)
 
         self.assertEqual(issue, "42")
@@ -444,7 +444,7 @@ class RunContractTests(unittest.TestCase):
              patch.object(session, "bind"), \
              patch.object(initialization, "prepare"), \
              patch.object(publish, "prepare_clone", return_value=head), \
-             patch.object(scan, "scan_area", side_effect=AssertionError("未超期不应扫描")):
+             patch.object(scan, "scan_area", side_effect=AssertionError("Do not scan before expiry")):
             res = publish.run(_base_policy(), self.host, force=False, interval_hours=6)
         self.assertEqual(res["status"], "unchanged_recently_reviewed")
 
@@ -501,7 +501,7 @@ class RunContractTests(unittest.TestCase):
              patch.object(scan, "scan_area", return_value=("SCAN: none", None)):
             publish.run(_base_policy(), self.host, force=False, interval_hours=6)
             self.assertNotIn("42", [arg for call in baton_calls for arg in call])
-            # 下一轮应可重新 scan，不再被已关闭 issue #42 锁死
+            # The next turn may scan again instead of remaining locked by closed issue #42
             with patch.object(scan, "scan_area", return_value=("SCAN: none", None)) as next_scan:
                 publish.run(_base_policy(), self.host, force=True, interval_hours=6)
             self.assertEqual(next_scan.call_count, 1)

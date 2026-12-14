@@ -1,1 +1,1 @@
-"""MachinePilot 内置管理引擎。"""
+"""Built-in MachinePilot management engine."""

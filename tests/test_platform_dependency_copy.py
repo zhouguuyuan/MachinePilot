@@ -23,5 +23,5 @@ def test_candidate_copy_skips_fifo_links_and_environment(tmp_path):
 def test_candidate_copy_budgets_do_not_modify_source(tmp_path,limit):
     source=tmp_path/'source';source.mkdir();target=tmp_path/'candidate';target.mkdir()
     (source/'a').write_text('original');(source/'b').write_text('second')
-    with pytest.raises(ConfigError,match='预算'):_copy(source,target,**limit)
+    with pytest.raises(ConfigError,match='budget'):_copy(source,target,**limit)
     assert (source/'a').read_text()=='original' and (source/'b').read_text()=='second'

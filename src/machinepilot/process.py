@@ -1,4 +1,4 @@
-"""有界捕获、无 shell 的子进程；不把进程隔离描述为安全沙箱。"""
+"""Bounded subprocess capture without a shell; process isolation is not a security sandbox."""
 import os
 import signal
 import subprocess
@@ -17,7 +17,7 @@ class ProcessCancelled(ProcessError):
 
 def run_process(argv, *, input_text="", cwd=None, env=None, timeout=60, max_output_bytes=1024 * 1024, cancel_event=None):
     if not isinstance(argv, list) or not argv or not all(isinstance(x, str) and "\0" not in x for x in argv):
-        raise ProcessError("命令需要非空 argv 字符串数组")
+        raise ProcessError("Command requires a nonempty argv string array")
     output = [bytearray(), bytearray()]
     total = [0]
     mutex = threading.Lock()
@@ -31,7 +31,7 @@ def run_process(argv, *, input_text="", cwd=None, env=None, timeout=60, max_outp
             proc = subprocess.Popen(argv, stdin=source, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     cwd=cwd, env=process_env, start_new_session=True)
         except OSError as error:
-            raise ProcessError(f"无法启动 {argv[0]}：{error}") from error
+            raise ProcessError(f"Cannot start {argv[0]}: {error}") from error
         def kill_group():
             try:
                 os.killpg(proc.pid, signal.SIGKILL)
@@ -57,7 +57,7 @@ def run_process(argv, *, input_text="", cwd=None, env=None, timeout=60, max_outp
         try:
             while proc.poll() is None:
                 if cancel_event is not None and cancel_event.is_set():
-                    raise ProcessCancelled("用户取消任务；已终止整个进程组")
+                    raise ProcessCancelled("Task cancelled by user; entire process group terminated")
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
                     raise subprocess.TimeoutExpired(argv, timeout)
@@ -75,12 +75,12 @@ def run_process(argv, *, input_text="", cwd=None, env=None, timeout=60, max_outp
             for thread in threads:
                 thread.join(timeout=2)
             if isinstance(error, subprocess.TimeoutExpired):
-                raise ProcessError(f"命令超时（{timeout}秒）；已终止进程组：{argv[0]}") from error
+                raise ProcessError(f"Command timed out ({timeout} seconds); process group terminated: {argv[0]}") from error
             raise
         finally:
-            # 父进程正常退出也不能留下无输出的后台子进程。
+            # Even normal parent exit must not leave silent background children behind.
             kill_group()
         if excessive.is_set():
-            raise ProcessError(f"命令输出超过 {max_output_bytes} 字节；已终止进程组")
+            raise ProcessError(f"Command output exceeds {max_output_bytes} bytes; process group terminated")
         return {"returncode": proc.returncode, "stdout": output[0].decode("utf-8", errors="replace"),
                 "stderr": output[1].decode("utf-8", errors="replace"), "truncated": False}

@@ -1,4 +1,4 @@
-"""统一插件适配：普通隔离复用原引擎，专业清理由独立成熟入口负责。"""
+"""Unified plugin adapter: reuse the original engine for ordinary quarantine; established independent entry points own specialized cleanup."""
 import os
 import time
 from pathlib import Path
@@ -24,10 +24,10 @@ def discover(resource,context):
     with os.scandir(resource.path) as entries:
         for examined,entry in enumerate(entries,1):
             if examined>resource.policy.get('max_entries',100000) or time.monotonic()>deadline:
-                raise ConfigError('根目录结构扫描超过目录项/时间预算；缩小资源范围')
+                raise ConfigError('Root-layout scan exceeds entry/time budgets; narrow the resource scope')
             if entry.is_dir(follow_symlinks=False) and not entry.name.startswith('.machinepilot-'):
                 directories.append(entry.name)
-                if len(directories)>2000:raise ConfigError('根目录结构超过部署预算；缩小范围')
+                if len(directories)>2000:raise ConfigError('Root layout exceeds the deployment budget; narrow the scope')
     directories.sort()
     baseline=context.state.get('clean_structure')
     snapshot['structure']=directories
@@ -50,13 +50,13 @@ def plan(resource,context,action='operate'):
     return ActionPlan(resource_id=resource.id,plugin=resource.plugin,action=action,configuration=resource.model_dump(mode='json'),snapshot=snapshot,
         actions=snapshot.get('candidates',[]),required_permissions=['trash'] if mode=='trash' else ['archive','write'],
         status=('ready' if snapshot.get('candidates') else 'unchanged') if ready else 'incomplete',
-        warnings=['新目录内候选原位保留，等待局部复核；已批准范围继续执行'] if drift else [])
+        warnings=['Candidates in new directories remain pending local review; approved scope continues'] if drift else [])
 
 
 def accept_structure(resource,context,directories):
     snapshot=discover(resource,context)
     if not isinstance(directories,list) or directories!=snapshot['structure']:
-        raise ConfigError('目录结构已变化，请重新探测并核对后批准')
+        raise ConfigError('Directory layout changed; rediscover and review before approval')
     context.state.set('clean_structure',directories)
     return {'status':'success','approved_structure':directories,'executed':False,'permissions_changed':False}
 
@@ -68,10 +68,10 @@ def execute(resource,proposal,context):
         result=clean.apply(_native(resource),context.state,context.run_id,preview=proposal.snapshot)
         context.state.set('clean_structure',proposal.snapshot['approved_structure'])
         status=result['status'] if result['status'] in {'success','partial','failed'} else 'blocked'
-        return ExecutionResult(status=status,message='隔离不释放同盘空间；可按运行记录恢复',data=result,undo_available=bool(result.get('moved')))
+        return ExecutionResult(status=status,message='Quarantine does not reclaim same-filesystem space; restore through the run record',data=result,undo_available=bool(result.get('moved')))
     context.need('archive');context.need('write')
     if resource.policy.get('archive_directory') and resource.policy['archive_directory']!='.machinepilot-archive':
-        raise ConfigError('首版归档固定使用根内 .machinepilot-archive，不能隐式写外部目录')
+        raise ConfigError('Initial archiving uses .machinepilot-archive inside the root; never write outside it implicitly')
     actions=[{'source':item['relative_path'],'destination':str(Path('.machinepilot-archive')/context.run_id/item['relative_path']),
               'identity':item['identity'],'bytes':item.get('size',item['identity'][2])} for item in proposal.actions]
     archived=ActionPlan(resource_id=resource.id,plugin=resource.plugin,configuration=resource.model_dump(mode='json'),
@@ -85,6 +85,6 @@ def undo(resource,source_run,context):
     if context.state.trash_list(source_run):
         context.need('restore')
         result=clean.restore(context.state,source_run)
-        return ExecutionResult(status=result['status'] if result['status'] in {'success','partial','failed'} else 'blocked',data=result,message='隔离恢复已核对对象，不覆盖冲突')
+        return ExecutionResult(status=result['status'] if result['status'] in {'success','partial','failed'} else 'blocked',data=result,message='Quarantine restore verified object identity without overwriting conflicts')
     context.need('restore')
     return organizer.undo(resource,source_run,context)

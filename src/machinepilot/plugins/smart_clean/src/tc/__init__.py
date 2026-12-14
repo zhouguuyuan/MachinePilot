@@ -1,1 +1,1 @@
-"""T-C 本机清理中心。"""
+"""T-C local cleanup center."""

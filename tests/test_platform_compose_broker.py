@@ -16,7 +16,7 @@ from test_platform_execution import resource,wait
 
 def test_compose_protocol_fixture_recovers_only_registered_existing_container(tmp_path,monkeypatch):
     runtime=Path('/run/user')/str(os.getuid())
-    if not runtime.is_dir():pytest.skip('缺少用户 runtime 目录；不能虚报 rootless Docker 契约验收')
+    if not runtime.is_dir():pytest.skip('User runtime directory missing; cannot claim rootless Docker acceptance')
     root=tmp_path/'project';root.mkdir();compose=root/'compose.yaml';compose.write_text('services:\n  fixture:\n    image: fixture-not-pulled\n')
     state=tmp_path/'container-state';state.write_text('exited');log=tmp_path/'commands.jsonl';secure=tmp_path/'rootless';secure.write_text('yes')
     docker=tmp_path/'docker'
@@ -43,7 +43,7 @@ else:sys.exit(9)
             assert result['status']=='success',result
             assert state.read_text()=='running'
             assert app.plan('fixture')['status']=='unchanged'
-            # socket/任意命令不交给 worker；仅白名单固定操作。
+            # Workers receive no socket or arbitrary commands; only fixed allowlisted operations.
             with broker(saved,write=False) as endpoint:
                 with pytest.raises(ConfigError):command(endpoint,['docker','compose','--file',str(compose),'exec','fixture','sh'])
                 with pytest.raises(ConfigError):command(endpoint,['docker','compose','--file',str(compose),'start','fixture'])

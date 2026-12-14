@@ -1,4 +1,4 @@
-"""声明式插件目录与固定版本安装；读取目录不会 import 第三方代码。"""
+"""Declarative plugin catalog and pinned installation; reading the catalog does not import third-party code."""
 import os
 import json
 from pathlib import Path
@@ -22,22 +22,22 @@ def manifest_at(directory):
     directory = Path(directory)
     path = directory / 'plugin.toml'
     if path.is_symlink():
-        raise ConfigError('manifest 不能是符号链接')
+        raise ConfigError('manifest must not be a symlink')
     if path.stat().st_size > 131072:
-        raise ConfigError('manifest 过大')
+        raise ConfigError('manifest is too large')
     value = tomllib.loads(path.read_text())
     manifest = Manifest.model_validate(value.get('plugin', value))
     entry = directory / manifest.entrypoint
     if entry.resolve().parent != directory.resolve() and not entry.resolve().is_relative_to(directory.resolve()):
-        raise ConfigError('入口越过插件目录')
+        raise ConfigError('Entry point escapes the plugin directory')
     schema = directory / 'policy.schema.json'
     if schema.is_symlink() or not schema.resolve().is_relative_to(directory.resolve()):
-        raise ConfigError('插件 Schema 不能是外部链接')
+        raise ConfigError('Plugin Schema must not be an external link')
     if any(part.is_symlink() for part in [entry, *entry.parents] if part.is_relative_to(directory)):
-        raise ConfigError('插件入口不能含符号链接')
+        raise ConfigError('Plugin entry point must not contain symlinks')
     Draft202012Validator.check_schema(read_json(schema))
     if manifest.type != 'policy-pack' and not entry.is_file():
-        raise ConfigError('插件入口不存在')
+        raise ConfigError('Plugin entry point does not exist')
     return manifest
 
 
@@ -55,13 +55,13 @@ class Catalog:
         external = records['extensions'].get(plugin_id)
         if external:
             if require_enabled and not external['enabled']:
-                raise ConfigError('插件已禁用')
+                raise ConfigError('Plugin is disabled')
             return self.root / plugin_id / external['version']
         path = BUILTINS / plugin_id.replace('-', '_')
         if not (path / 'plugin.toml').is_file():
-            raise ConfigError('插件未安装')
+            raise ConfigError('Plugin is not installed')
         if require_enabled and not self._builtin_active(plugin_id, records):
-            raise ConfigError('内置插件未启用，请先安装/启用')
+            raise ConfigError('Built-in plugin is disabled; install/enable it first')
         return path
 
     def _builtin_active(self, plugin_id, settings):
@@ -93,17 +93,17 @@ class Catalog:
     def validate_policy(self, plugin_id, policy):
         directory = self.directory(plugin_id, require_enabled=False)
         if manifest_at(directory).type != 'management-plugin':
-            raise ConfigError('资源只能引用 management-plugin；Runtime 与策略包不是资源执行引擎')
+            raise ConfigError('Resources can reference only management-plugin; Runtimes and policy packs are not resource execution engines')
         errors = sorted(Draft202012Validator(read_json(directory / 'policy.schema.json')).iter_errors(policy), key=lambda e: str(e.path))
         if errors:
-            raise ConfigError('策略错误：' + '; '.join(f'{list(e.path)}: {e.message}' for e in errors[:8]))
+            raise ConfigError('Policy error: ' + '; '.join(f'{list(e.path)}: {e.message}' for e in errors[:8]))
 
     def _idle(self, plugin_id):
         with State(self.layout.paths.state) as state:
             for row in state.db.execute("SELECT q.request FROM runs r JOIN run_requests q ON q.run_id=r.id WHERE r.status IN ('pending','running')"):
                 request=json.loads(row['request'])
                 if request.get('resource',{}).get('plugin')==plugin_id or plugin_id in request.get('execution_pin',{}).get('runtime_extensions',{}):
-                    raise BusyError('扩展仍被排队/运行任务引用；请等待或取消后再切换版本')
+                    raise BusyError('Extension is referenced by queued/running tasks; wait or cancel before switching versions')
 
     def activate(self, plugin_id, enabled=True):
         with write_lock(self.layout.paths.state / 'extensions'):
@@ -121,19 +121,19 @@ class Catalog:
     def install(self, source, *, ref=None, grant=()):
         if str(source).startswith('bundled:'):
             relative=Path(str(source).split(':',1)[1])
-            if relative.is_absolute() or '..' in relative.parts:raise ConfigError('内置示例路径越界')
+            if relative.is_absolute() or '..' in relative.parts:raise ConfigError('Built-in example path escapes its scope')
             source=Path(__file__).resolve().parents[1]/'marketplace/examples'/relative
         if str(source).startswith(('https://', 'http://', 'git@')):
             if not re.fullmatch(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?', str(source)) or not ref:
-                raise ConfigError('远程安装需要明确 GitHub HTTPS 仓库及固定 ref')
+                raise ConfigError('Remote installation requires an explicit GitHub HTTPS repository and pinned ref')
             if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]{0,199}', str(ref)) or '..' in str(ref):
-                raise ConfigError('固定 ref 格式不合法，不接受命令选项或上跳')
+                raise ConfigError('Invalid pinned ref; command options and parent traversal are forbidden')
             remote = True
         else:
             remote = False
             source = Path(source).expanduser().resolve(strict=True)
             if not source.is_dir():
-                raise ConfigError('本地扩展源必须是目录')
+                raise ConfigError('Local extension source must be a directory')
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         with tempfile.TemporaryDirectory(dir=self.root, prefix='.stage-') as temporary:
             staged = Path(temporary) / 'package'
@@ -143,45 +143,45 @@ class Catalog:
                 git_env.update(GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1', GIT_TERMINAL_PROMPT='0', HTTPS_PROXY='http://127.0.0.1:7890', HTTP_PROXY='http://127.0.0.1:7890')
                 result = run_process(['git', '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', 'clone', '--no-checkout', '--filter=blob:none', '--', str(source), str(staged)], timeout=180, env=git_env)
                 if result['returncode']:
-                    raise ConfigError('GitHub 源获取失败，不换源重放')
+                    raise ConfigError('GitHub source fetch failed; no replay through another source')
                 result = run_process(['git', '-C', str(staged), '-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', 'checkout', '--detach', str(ref)], timeout=90, env=git_env)
                 if result['returncode']:
-                    raise ConfigError('固定版本不存在')
+                    raise ConfigError('Pinned version does not exist')
                 commit = run_process(['git', '-C', str(staged), 'rev-parse', 'HEAD'])['stdout'].strip()
             else:
-                # 不跟随源树链接，也不运行 setup.py/npm 脚本。
+                # Do not follow source-tree links or run setup.py/npm scripts.
                 for base, dirs, files in os.walk(source, followlinks=False):
                     dirs[:] = [d for d in dirs if d not in {'.git', '__pycache__', '.venv', 'node_modules'}]
                     for name in [*dirs, *files]:
                         if (Path(base) / name).is_symlink():
-                            raise ConfigError('扩展源包含符号链接，不复制')
+                            raise ConfigError('Extension source contains symlinks; copying refused')
                 shutil.copytree(source, staged, ignore=shutil.ignore_patterns('.git', '__pycache__', '.venv', 'node_modules'))
-            # 远端 checkout 与本地复制遵守同一内容边界；不读取外部链接，也不运行 Git 过滤器。
+            # Remote checkout and local copying share content boundaries; do not read external links or run Git filters.
             total = 0
             count = 0
             for base, dirs, files in os.walk(staged, followlinks=False):
                 dirs[:] = [name for name in dirs if name != '.git']
                 for name in [*dirs, *files]:
                     path = Path(base) / name
-                    if path.is_symlink():raise ConfigError('扩展源包含符号链接，不安装')
+                    if path.is_symlink():raise ConfigError('Extension source contains symlinks; installation refused')
                     count += 1
                     if path.is_file():total += path.stat().st_size
-                    if count > 20000 or total > 64 * 1024 * 1024:raise ConfigError('扩展超过安装文件数或字节预算')
+                    if count > 20000 or total > 64 * 1024 * 1024:raise ConfigError('Extension exceeds installation file-count or byte budget')
             manifest = manifest_at(staged)
             if (BUILTINS / manifest.id.replace('-', '_') / 'plugin.toml').exists():
-                raise ConfigError('第三方扩展不能覆盖内置插件 id')
+                raise ConfigError('Third-party extensions cannot override built-in plugin IDs')
             if set(manifest.permissions) - set(grant):
-                raise ConfigError('插件权限未明确授权：' + ', '.join(sorted(set(manifest.permissions) - set(grant))))
+                raise ConfigError('Plugin permissions not explicitly granted: ' + ', '.join(sorted(set(manifest.permissions) - set(grant))))
             if manifest.type == 'policy-pack':
                 if manifest.permissions or any(p.suffix in {'.py', '.sh', '.js', '.exe'} for p in staged.rglob('*')):
-                    raise ConfigError('策略包只能包含数据，不能包含可执行脚本或权限')
+                    raise ConfigError('Policy packs may contain only data, not executable scripts or permissions')
                 self._pack(staged, manifest.id)
             with write_lock(self.layout.paths.state / 'extensions'):
                 self._idle(manifest.id)
                 settings = self.settings()
                 target = self.root / manifest.id / manifest.version
                 if target.exists():
-                    raise ConfigError('该扩展版本已存在，不覆盖')
+                    raise ConfigError('This extension version already exists; overwrite refused')
                 target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
                 os.rename(staged, target)
                 previous = settings['extensions'].get(manifest.id)
@@ -196,20 +196,20 @@ class Catalog:
 
     def _pack(self, directory, plugin_id):
         if manifest_at(directory).type != 'policy-pack':
-            raise ConfigError('不是 policy-pack')
+            raise ConfigError('Not a policy-pack')
         value = read_json(directory / 'pack.json')
         if set(value) != {'resources'} or not isinstance(value['resources'], list) or not 1 <= len(value['resources']) <= 32:
-            raise ConfigError('策略包需要 1–32 个资源提案')
+            raise ConfigError('Policy packs require 1–32 resource proposals')
         def safe(data):
             if isinstance(data, dict):
                 for key, item in data.items():
                     if key in {'permissions', 'enabled', 'api_key', 'token', 'password', 'argv', 'command'} or (key == 'validation_commands' and item):
-                        raise ConfigError('策略包不得携带权限、启用开关、凭据或可执行命令')
+                        raise ConfigError('Policy packs must not include permissions, enablement switches, credentials, or executable commands')
                     safe(item)
             elif isinstance(data, list):
                 for item in data:safe(item)
             elif isinstance(data, str) and (data.startswith(('/', '~/', '\\\\')) or len(data) > 8192):
-                raise ConfigError('策略包不得携带绝对私人路径或过大文本')
+                raise ConfigError('Policy packs must not include absolute private paths or oversized text')
         safe(value)
         from .models import Resource
         proposals = []
@@ -224,7 +224,7 @@ class Catalog:
             self._idle(plugin_id)
             settings=self.settings()
             saved=settings.get('removed',{}).get(plugin_id)
-            if not saved:raise ConfigError('没有保留的已卸载扩展；请明确安装新版本')
+            if not saved:raise ConfigError('No retained uninstalled extension; explicitly install a new version')
             manifest_at(self.root/plugin_id/saved['version'])
             saved['enabled']=False
             settings['extensions'][plugin_id]=saved
@@ -238,7 +238,7 @@ class Catalog:
             settings = self.settings()
             saved = settings['extensions'].get(plugin_id)
             if not saved or not saved.get('previous'):
-                raise ConfigError('没有可回退版本')
+                raise ConfigError('No rollback version available')
             saved['version'], saved['previous'] = saved['previous'], saved['version']
             saved['enabled'] = False
             atomic_json(self.state, settings)
@@ -249,7 +249,7 @@ class Catalog:
             self._idle(plugin_id)
             settings = self.settings()
             if plugin_id in settings['extensions']:
-                # 安装代码保留供显式回退；移除当前激活记录，不删资源/历史。
+                # Retain installed code for explicit rollback; remove the active record without deleting resources/history.
                 saved = settings['extensions'].pop(plugin_id)
                 settings.setdefault('removed', {})[plugin_id] = saved
             else:

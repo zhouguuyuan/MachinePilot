@@ -1,22 +1,22 @@
-# 安全报告
+# Security policy
 
-## 私密报告漏洞
+## Report vulnerabilities privately
 
-请使用 GitHub 的 **[Report a vulnerability](https://github.com/zhouguuyuan/MachinePilot/security/advisories/new)** 私密报告路径逃逸、权限绕过、凭据泄漏、执行隔离或其他安全问题。不要先在公开 Issue/PR 中贴利用细节、真实策略或敏感日志。
+Use GitHub's private **[Report a vulnerability](https://github.com/zhouguuyuan/MachinePilot/security/advisories/new)** flow for path escapes, permission bypasses, credential exposure, execution-isolation failures, or other security issues. Do not post exploit details, real policies, or sensitive logs in public issues or pull requests first.
 
-报告请包含版本/提交、受影响功能、最小隔离复现、预期与实际行为，以及可能的影响。用专用临时资源，不对真实用户数据做删除或发布演示。请移除 token、密钥、私有仓库名、私人路径和认证头。
+Include the version/commit, affected feature, smallest isolated reproduction, expected and actual behavior, and possible impact. Use dedicated temporary resources, never demonstrations that delete real user data or publish remotely. Remove tokens, keys, private repository names, personal paths, and authentication headers.
 
-如果私密报告入口暂时不可用，可先提交不含技术细节的普通 Issue 请求私密沟通渠道；不要因此公开漏洞内容。本项目不承诺固定响应 SLA，也不提供未经约定的漏洞奖励。
+If private reporting is unavailable, open a public issue requesting a private contact channel without technical details. Do not disclose the vulnerability because the private channel is unavailable. The project offers no fixed response SLA or unagreed bug bounty.
 
-## 支持范围
+## Supported scope
 
-当前重点维护最新发布版本；旧版本不承诺安全回补。完整平台目前面向 Linux。依赖已安装、命令退出成功或协议 fixture 通过，不代表该环境的隔离与第三方服务已经验收。
+Maintenance focuses on the latest release; security backports to older versions are not guaranteed. The complete platform currently targets Linux. Installed dependencies, successful process exits, and passing protocol fixtures do not establish environmental isolation or third-party service acceptance.
 
-## 安全边界
+## Security boundaries
 
-- Web 仅用于回环访问，依赖 Host/Origin、CSRF 与按资源授权。不要直接开放到公网或把反向代理当作认证层的替代。
-- 本机有权修改资源配置、程序源码或用户服务的主体处于信任边界内；平台不防御已经完全控制当前账号的攻击者。
-- 插件/Runtime 安装来源不是信任证明；第三方可执行扩展需要明确授权和可用隔离。
-- bwrap 被系统拒绝时应修复受支持的运行环境，不关闭安全机制或默默转为宿主执行。
-- AI 输出是待校验建议，不授予文件、网络、删除或发布权限。通用正文过滤不是完备 DLP。
-- 取消不撤销已经提交的 systemd 或远端发布；未知结果不得自动重放。
+- Web is for loopback access, with Host/Origin validation, CSRF checks, and per-resource authorization. Never expose it directly to the internet or substitute a reverse proxy for authentication.
+- Principals able to modify resource configuration, program source, or user services are inside the trust boundary. The platform does not defend against an attacker already controlling the current account.
+- Plugin/Runtime provenance is not proof of trust. Executable third-party extensions need explicit authorization and working isolation.
+- If the system denies bwrap, repair a supported execution environment rather than disabling security or silently running on the host.
+- AI output is a proposal to validate, never a grant of file, network, deletion, or publication permission. Generic content filtering is not comprehensive DLP.
+- Cancellation does not undo submitted systemd or remote-publication actions. Unknown outcomes must never replay automatically.

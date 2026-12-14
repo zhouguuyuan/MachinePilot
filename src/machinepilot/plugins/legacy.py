@@ -1,4 +1,4 @@
-"""旧工具只读桥接；不接管旧调度、认证或永久删除。"""
+"""Read-only bridge to legacy tools; never take over scheduling, authentication, or permanent deletion."""
 import os
 import sys
 import tempfile
@@ -11,29 +11,29 @@ from ..process import run_process
 def _entries(path, kind):
     data = read_json(path)
     if not isinstance(data, dict):
-        raise ConfigError("旧配置根必须为对象")
+        raise ConfigError("Legacy configuration root must be an object")
     if kind == "tc" and (type(data.get("version")) is not int or data["version"] != 1):
-        raise ConfigError("T-C 仅支持 version=1")
+        raise ConfigError("T-C supports only version=1")
     entries = data.get("policies" if kind == "tc" else "repositories")
     if not isinstance(entries, list) or len(entries) > 200:
-        raise ConfigError("旧登记表需要最多200项策略数组")
+        raise ConfigError("Legacy registry requires a policy array with at most 200 items")
     seen = set()
     for entry in entries:
         if not isinstance(entry, dict):
-            raise ConfigError("旧策略必须为对象")
+            raise ConfigError("Legacy policy must be an object")
         identifier(entry.get("id"))
         if entry["id"] in seen:
-            raise ConfigError("旧登记表包含重复 id")
+            raise ConfigError("Legacy registry contains duplicate IDs")
         seen.add(entry["id"])
         if kind == "tc":
             if type(entry.get("enabled")) is not bool or entry.get("kind") not in ("directory", "claude_sessions", "claude_outputs", "package_cache", "legacy_gc", "system"):
-                raise ConfigError("T-C 策略类型或 enabled 无效")
+                raise ConfigError("Invalid T-C policy type or enabled value")
             if "root" in entry:
                 text(entry["root"], "T-C root")
         else:
             text(entry.get("source"), "T-G source")
             if not isinstance(entry.get("mode"), str):
-                raise ConfigError("T-G mode 必须为字符串")
+                raise ConfigError("T-G mode must be a string")
     return data, entries
 
 
@@ -68,7 +68,7 @@ def _current(resource):
     for entry in entries:
         if entry["id"] == resource["source"]["id"]:
             return entry
-    raise ConfigError("原配置已移除该资源；平台不继续执行旧快照")
+    raise ConfigError("Original configuration removed this resource; platform execution of the old snapshot stops")
 
 
 def status(resource, receipt=None):
@@ -77,10 +77,10 @@ def status(resource, receipt=None):
               "source_changed": current != resource["policy"], "schedule_owner": "external",
               "platform_execution_enabled": False, "publication_enabled": False}
     if resource["backend"] == "tc":
-        result.update(recoverable=False, note="T-C 原生清理可能永久删除；其 restore 不是被删文件恢复")
+        result.update(recoverable=False, note="T-C native cleanup may permanently delete data; its restore does not recover deleted files")
     else:
         result["mode"] = current["mode"]
-        result["note"] = "只读读取既有记录，不调用 steward、不触发认证或模型；源模式不代表平台获得写权限"
+        result["note"] = "Read existing records only, without steward, authentication, or model calls; source mode does not grant platform write permission"
     if receipt is not None:
         result["receipt"] = read_json(receipt)
         result["receipt_verified_current"] = False
@@ -90,7 +90,7 @@ def status(resource, receipt=None):
 def _tool(tool):
     path = Path(tool).expanduser().absolute()
     if not path.is_file() or path.resolve() != path:
-        raise ConfigError("T-C 入口必须是显式、存在、无符号链接的可信 Python 文件")
+        raise ConfigError("T-C entry point must be an explicit, existing, symlink-free trusted Python file")
     return path
 
 
@@ -101,7 +101,7 @@ def _invoke(tool, args, workspace, registry):
     try:
         output = parse_json(result["stdout"])
     except ValueError as error:
-        raise ConfigError("T-C 未返回合法 JSON；不执行或重放清理") from error
+        raise ConfigError("T-C returned invalid JSON; do not execute or replay cleanup") from error
     return {"returncode": result["returncode"], "output": output}
 
 
@@ -111,14 +111,14 @@ def inspect_tc(tool, root, state_dir):
     with tempfile.TemporaryDirectory(dir=parent) as workspace:
         reply = _invoke(tool, ["enroll", str(root)], workspace, Path(workspace) / "registry.json")
         if reply["returncode"] or not isinstance(reply["output"], dict):
-            raise RuntimeError("T-C 离线探测失败；未登记、未授权、未调用模型")
+            raise RuntimeError("T-C offline probe failed; no registration, authorization, or model invocation occurred")
         return reply["output"]
 
 
 def preview_tc(resource, state_dir):
     tool = resource["source"].get("tool")
     if not tool:
-        return {"status": "blocked", "reason": "导入时未指定 --tool；仅可读取旧配置"}
+        return {"status": "blocked", "reason": "Import omitted --tool; only legacy configuration can be read"}
     policy = _current(resource)
     parent = Path(state_dir) / "tc-workspaces"
     parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -133,4 +133,4 @@ def preview_tc(resource, state_dir):
         else:
             failed = True
         return {"status": "blocked" if failed else "success", "backend": "tc", "mode": "preview", **reply,
-                "recoverable": False, "note": "仅调用原生预览；平台状态临时隔离，原登记表/状态/定时器不变"}
+                "recoverable": False, "note": "Invoke native preview only; platform state is temporarily isolated and original registry, state, and timers remain unchanged"}

@@ -1,4 +1,4 @@
-"""在既有 WAL 事实库中扩展队列、资源互斥、指标和操作撤销。"""
+"""Extend the existing WAL fact store with queues, resource exclusion, metrics, and operation undo."""
 import contextlib
 import json
 import os
@@ -21,7 +21,7 @@ def alive(pid, started):
 
 
 class RunCancellation:
-    """本进程 Event + 同一队列的取消位，使另一个 CLI/API 进程也能取消任务。"""
+    """Combine a process-local Event with the shared queue cancellation bit so another CLI/API process can cancel tasks."""
     def __init__(self,state_dir,run_id,event):
         self.database=Path(state_dir)/'runs.sqlite3'
         self.run_id,self.event=run_id,event
@@ -72,7 +72,7 @@ class State(Store):
                 self.db.execute('BEGIN IMMEDIATE')
                 duplicate = self.db.execute("SELECT id FROM runs WHERE resource_id=? AND status IN ('pending','running')", (resource_id,)).fetchone()
                 if duplicate:
-                    raise BusyError('该资源已有在途任务，已合并本次触发')
+                    raise BusyError('Resource already has in-flight work; this trigger was coalesced')
             self.db.execute('INSERT INTO runs VALUES(?,?,?,?,?,?,?)', (run_id, resource_id, action, time.time(), None, 'pending', None))
             self.db.execute('INSERT INTO run_requests(run_id,request) VALUES(?,?)', (run_id, json.dumps(request, ensure_ascii=False, allow_nan=False)))
         return run_id
@@ -97,12 +97,12 @@ class State(Store):
         return bool(row and row[0])
 
     def recover(self):
-        # 中断任务不能重新执行：可能已写数据/发请求，结果标为 unknown。
+        # Interrupted work must not replay: writes or requests may have occurred, so mark the result unknown.
         rows = self.db.execute("SELECT r.id,q.owner_pid,q.owner_started FROM runs r JOIN run_requests q ON r.id=q.run_id WHERE r.status='running'").fetchall()
         recovered = []
         for row in rows:
             if not alive(row['owner_pid'], row['owner_started']):
-                self.finish_run(row['id'], 'unknown', {'error': '执行者已退出；不自动重放可能有副作用的动作'})
+                self.finish_run(row['id'], 'unknown', {'error': 'Executor exited; never automatically replay actions with possible side effects'})
                 recovered.append(row['id'])
         return recovered
 
@@ -122,7 +122,7 @@ class State(Store):
                 for value in normalized:
                     a, b = Path(value), Path(row['path'])
                     if (modes[value] or row['mode'] == 'write') and (a == b or a.is_relative_to(b) or b.is_relative_to(a)):
-                        raise BusyError('受管路径与在途写任务重叠')
+                        raise BusyError('Managed path overlaps an in-flight write task')
             for path in normalized:
                 self.db.execute('INSERT INTO path_leases VALUES(?,?,?,?,?)', (run_id, path, 'write' if modes[path] else 'read', os.getpid(), psutil.Process().create_time()))
             self.db.commit()

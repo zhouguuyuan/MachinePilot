@@ -1,3 +1,3 @@
-"""本地优先的策略驱动维护工具。"""
+"""Local-first, policy-driven maintenance tools."""
 
 __version__ = "0.3.0"

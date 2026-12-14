@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""源码树入口；可用 python -I 启动，不依赖当前工作目录。"""
+"""Source-tree entry point; launch with python -I from any working directory."""
 import sys
 from pathlib import Path
 

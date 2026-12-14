@@ -1,4 +1,4 @@
-"""增量平台入口；旧 Clean/Git 命令不依赖 Web/模型 SDK。"""
+"""Incremental platform entry point; legacy Clean/Git commands require no Web/model SDK."""
 import argparse
 import importlib.util
 import json
@@ -37,7 +37,7 @@ def route(argv):
         project = Path(__file__).resolve().parents[2]
         python = Path(os.environ.get('MACH_PLATFORM_PYTHON', project / '.venv/bin/python'))
         if not python.is_file() or Path(sys.prefix) == python.parent.parent:
-            raise ConfigError('平台依赖未安装；在专用 venv 安装 MachinePilot 的 platform 依赖')
+            raise ConfigError('Platform dependencies are missing; install MachinePilot platform dependencies in a dedicated venv')
         entry = project / 'mach.py'
         if not entry.is_file():
             entry = Path(__file__).with_name('bootstrap.py')
@@ -46,7 +46,7 @@ def route(argv):
 
 
 def live_read(layout, endpoint):
-    """已安装控制台的状态从实际 daemon 读取，不把临时 CLI 对象当作后台状态。"""
+    """Read installed console state from the actual daemon, not a temporary CLI object presented as background state."""
     from urllib.request import build_opener, ProxyHandler
     from .config import read_json
     configuration=layout.paths.config/'console.json'
@@ -54,26 +54,26 @@ def live_read(layout, endpoint):
     settings=read_json(configuration)
     port=settings.get('port')
     if settings.get('enabled') is not True or type(port) is not int or not 1024<=port<=65535:
-        raise ConfigError('控制台部署配置无效，不能判断 daemon 状态')
+        raise ConfigError('Invalid console deployment configuration; daemon state cannot be determined')
     opener=build_opener(ProxyHandler({}))
     def get(path):
         with opener.open('http://127.0.0.1:'+str(port)+path,timeout=5) as reply:
             data=reply.read(4*1024*1024+1)
-        if len(data)>4*1024*1024:raise ConfigError('控制台状态响应超预算')
+        if len(data)>4*1024*1024:raise ConfigError('Console state response exceeds the budget')
         return json.loads(data)
     try:
         observed=get('/api/settings')
         if observed.get('paths',{}).get('config')!=str(layout.paths.config):
-            raise ConfigError('该端口不是当前配置对应的控制台；拒绝混用状态')
+            raise ConfigError('This port is not the configured console; mixing states is refused')
         return observed if endpoint=='/api/settings' else get(endpoint)
     except ConfigError:
         raise
     except (OSError,ValueError) as error:
-        raise ConfigError('已部署控制台不可达或协议无效；后台状态未知，不冒充已停止') from error
+        raise ConfigError('Deployed console is unreachable or its protocol is invalid; background state is unknown, not reported as stopped') from error
 
 
 def parser():
-    p = argparse.ArgumentParser(description='MachinePilot 统一平台 CLI')
+    p = argparse.ArgumentParser(description='MachinePilot unified platform CLI')
     sub = p.add_subparsers(dest='command', required=True)
     for command in ('serve', 'daemon'):
         run = sub.add_parser(command)
@@ -120,7 +120,7 @@ def dispatch(arguments, layout):
     from .config import read_json
     if args.command in {'serve', 'daemon'}:
         if not 1 <= args.port <= 65535:
-            raise ConfigError('端口必须在 1–65535')
+            raise ConfigError('Port must be within 1–65535')
         import uvicorn
         from .api.server import create_app
         app = create_app(layout, start_scheduler=not args.no_scheduler)

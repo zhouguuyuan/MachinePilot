@@ -1,4 +1,4 @@
-"""本机适配的行为测试：真实 Git 快照与模拟 Claude 终态。"""
+"""Local adapter behavior with real Git snapshots and simulated Claude terminal states."""
 import importlib.util
 import json
 import os
@@ -35,23 +35,23 @@ class RuntimeTests(unittest.TestCase):
         state.mkdir()
         for _ in range(24):
             settle.count_run(state, "claude")
-        with self.assertRaisesRegex(RuntimeError, "上限"):
+        with self.assertRaisesRegex(RuntimeError, "limit"):
             settle.count_run(state, "claude")
         self.assertEqual(settle.runs_file(state, "claude", __import__("time").strftime("%F")).read_text().strip(), "24")
         settle.runs_file(state, "claude", __import__("time").strftime("%F")).write_text("damaged")
-        with self.assertRaisesRegex(RuntimeError, "不可读"):
+        with self.assertRaisesRegex(RuntimeError, "unreadable"):
             settle.count_run(state, "claude")
 
     def test_cost_unknown_is_not_fabricated_and_known_limit_blocks(self):
         state = self.root / "state"
         state.mkdir()
         local.cost_path(state).write_text(json.dumps({"known_usd": 10.0, "unknown_calls": 2}))
-        with self.assertRaisesRegex(RuntimeError, "上限"):
+        with self.assertRaisesRegex(RuntimeError, "limit"):
             settle.count_run(state, "claude")
         self.assertEqual(local.cost(state)["unknown_calls"], 2)
 
     def test_failed_or_denied_cli_is_not_a_success_and_does_not_retry(self):
-        request = common.Request(vendor="claude", role="scan", prompt="审查", cwd=self.root,
+        request = common.Request(vendor="claude", role="scan", prompt="Review", cwd=self.root,
             log=self.root / "model.jsonl", minutes=30, model="agentos-superior", budget="2", scratch=str(self.root))
         cases = [({}, 1), ({"type": "result", "subtype": "error", "is_error": True, "result": "SCAN: none"}, 1),
                  ({"type": "result", "subtype": "success", "is_error": False,
@@ -92,7 +92,7 @@ class RuntimeTests(unittest.TestCase):
         steward.git(source, "commit", "-q", "-m", "initial")
         (source / "code.py").write_text("value = 2\n")
         (source / ".env").write_text("SECRET=not-for-snapshot\n")
-        (source / "AGENTS.md").write_text("本机有效指令\n")
+        (source / "AGENTS.md").write_text("Applicable local instructions\n")
         before = steward.git(source, "status", "--porcelain", "-z").stdout
         policy = {"source": str(source), "github": None}
         invocation = SimpleNamespace(dirs=SimpleNamespace(clone=self.root / "owned/repo"),
@@ -100,7 +100,7 @@ class RuntimeTests(unittest.TestCase):
         head, diff, key = steward.input_version(policy)
         steward.snapshot(policy, invocation, diff)
         self.assertEqual((invocation.dirs.clone / "code.py").read_text(), "value = 2\n")
-        self.assertEqual((invocation.dirs.clone / "AGENTS.md").read_text(), "本机有效指令\n")
+        self.assertEqual((invocation.dirs.clone / "AGENTS.md").read_text(), "Applicable local instructions\n")
         self.assertFalse((invocation.dirs.clone / ".env").exists())
         self.assertFalse((invocation.dirs.clone / "private.pem").exists())
         self.assertEqual(steward.git(source, "status", "--porcelain", "-z").stdout, before)
@@ -152,7 +152,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertEqual(chosen["vendor"], "claude")
             for role in ("dev", "fix", "review"):
                 text = prompts.render(ROOT / "vendor/baton/bin" / (role + "-prompt.md"), [], env=invocation)
-                self.assertIn("不执行占位 CI 命令", text)
+                self.assertIn("run placeholder CI commands", text)
                 self.assertNotIn("run `false`", text)
                 self.assertNotIn("{{> ", text)
             self.assertFalse(proposal.Spec.unverified("claude", "claude", "unknown", "unknown"))
@@ -197,7 +197,7 @@ class RuntimeTests(unittest.TestCase):
                     self.assertIn("Bash(git push *)", data["permissions"]["deny"])
                     self.assertEqual(data["hooks"], hooks)
             invocation.repo.env = (("GIT_STEWARD_NATIVE_SANDBOX", "false"),)
-            with self.assertRaisesRegex(ValueError, "必须为 0 或 1"):
+            with self.assertRaisesRegex(ValueError, "must be 0 or 1"):
                 local.settings(request, original)
 
     def test_native_sandbox_policy_round_trip_and_invalid_values(self):
@@ -248,7 +248,7 @@ class RuntimeTests(unittest.TestCase):
     def test_readonly_entry_rejects_publication_and_disabled_does_not_call_model(self):
         disabled = steward.run_one({"id": "x/y", "mode": "disabled", "reason": "privacy"}, None)
         self.assertEqual(disabled["status"], "disabled")
-        with self.assertRaisesRegex(RuntimeError, "验证策略"):
+        with self.assertRaisesRegex(RuntimeError, "verification policy"):
             steward.run_one({"id": "x/y", "mode": "maintain"}, None)
         driver = SimpleNamespace(run=__import__("unittest.mock", fromlist=["Mock"]).Mock(return_value={"status": "fixture"}))
         policy = {"id": "x/y", "mode": "maintain", "allowed_paths": ["src/*.py"],
@@ -266,8 +266,12 @@ class RuntimeTests(unittest.TestCase):
         state = self.root / "state"
         state.mkdir()
         for number in range(8):
-            (folder / f"2026-12-06-01000{number}-scan.jsonl").write_text("fixture\n")
-        log_retention.sweep(logs, state, config.LogRetention(max_total_bytes=25*1024**2), datetime.now())
+            log = folder / f"2026-12-06-01000{number}-scan.jsonl"
+            log.write_text("fixture\n")
+            timestamp = datetime(2026, 12, 6, 1, 0, number).timestamp()
+            os.utime(log, (timestamp, timestamp))
+        # Align both timestamps with the clock so age-based compression does not mask count retention.
+        log_retention.sweep(logs, state, config.LogRetention(max_total_bytes=25*1024**2), datetime(2026, 12, 6, 2))
         self.assertEqual(len(list(folder.glob("*.jsonl"))), 5)
 
     def test_no_ai_attribution_or_github_credentials_in_child(self):

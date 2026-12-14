@@ -18,7 +18,7 @@ def until(predicate, seconds=8):
         value=predicate()
         if value:return value
         time.sleep(.04)
-    raise AssertionError('未在限时内观察到预期状态')
+    raise AssertionError('Expected state was not observed within the deadline')
 
 
 def test_cron_timezone_external_owner_and_single_daemon(tmp_path):
@@ -51,7 +51,7 @@ def test_watchdog_debounce_real_organize_and_persistent_dedup(tmp_path):
         (root/'a.pdf').write_text('paper')
         until(lambda:(root/'papers/a.pdf').is_file())
         until(lambda:app.history() and app.history()[0]['status'] not in {'pending','running'})
-        # 同一个输入版本不重复提交，跨 Scheduler 实例仍从同一游标识别。
+        # Do not resubmit the same input version; Scheduler instances reuse the same cursor.
         signature=['explicit-test',1]
         queued=scheduler.fire('fixture',signature)
         if queued:wait(layout,queued['run_id'])
@@ -77,7 +77,7 @@ def test_same_anomaly_does_not_starve_debounce_and_recovery_cancels(tmp_path):
         assert scheduler.timers['fixture'] is timer
         assert fired.wait(2) and len(calls)==1
         scheduler.event('fixture',['anomaly','source',['memory_percent']],30)
-        scheduler.anomalies()  # 没有来源异常结果，相当于已恢复/尚未观察到异常。
+        scheduler.anomalies()  # No source anomaly result means resumed or no anomaly observed yet.
         assert 'fixture' not in scheduler.timers
     finally:app.close()
 

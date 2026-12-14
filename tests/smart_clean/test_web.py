@@ -1,4 +1,4 @@
-"""本机真实 HTTP 请求验证，不开放外网。"""
+"""Actual local HTTP request verification, without external exposure."""
 import http.client
 import json
 import sys
@@ -46,7 +46,7 @@ class WebTests(unittest.TestCase):
     def test_page_and_state(self):
         code,text,headers=self.request('GET','/')
         self.assertEqual(code,200)
-        self.assertIn('清理工作台',text)
+        self.assertIn('Clean workbench',text)
         self.assertIn("frame-ancestors 'none'",headers['Content-Security-Policy'])
         for value in (True, False, None):
             with self.subTest(system_installed=value), patch.object(web,'system_install_state',return_value=value):

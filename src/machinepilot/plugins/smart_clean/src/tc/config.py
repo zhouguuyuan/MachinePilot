@@ -1,4 +1,4 @@
-"""版本化 JSON 登记真源。提案与已部署策略使用相同闭集字段。"""
+"""Versioned JSON registry source of truth. Proposals and deployed policies use the same closed field set."""
 import json
 import math
 import os
@@ -11,7 +11,7 @@ HOME = Path.home()
 CONFIG = Path(os.environ.get('TC_REGISTRY', Path(os.environ.get('XDG_CONFIG_HOME', HOME / '.config')) / 'machinepilot/clean/registry.json'))
 STATE = Path(os.environ.get('TC_STATE', Path(os.environ.get('XDG_STATE_HOME', HOME / '.local/state')) / 'machinepilot/clean'))
 KINDS = ['directory', 'claude_sessions', 'claude_outputs', 'package_cache', 'legacy_gc', 'system']
-# schema 与运行时类型校验共用这一份字段定义。
+# Schema and runtime type validation share this field definition.
 FIELDS = {
     'id': {'type': 'string', 'pattern': '^[a-z][a-z0-9-]{0,63}$'},
     'name': {'type': 'string', 'maxLength': 200},
@@ -45,19 +45,19 @@ def _unique(pairs):
     obj = {}
     for k, v in pairs:
         if k in obj:
-            raise ValueError('重复 JSON 键：' + k)
+            raise ValueError('Duplicate JSON key: ' + k)
         obj[k] = v
     return obj
 
 
 def parse(text):
     return json.loads(text, object_pairs_hook=_unique,
-                      parse_constant=lambda value: (_ for _ in ()).throw(ValueError('非法数值：' + value)))
+                      parse_constant=lambda value: (_ for _ in ()).throw(ValueError('Invalid number: ' + value)))
 
 
 def validate_policy(p):
     if not isinstance(p, dict) or set(p) - set(FIELDS) or set(REQUIRED) - set(p):
-        raise ValueError('策略缺少必需字段或含未知字段；不允许 shell/代码字段')
+        raise ValueError('Policy has missing or unknown fields; shell/code fields are forbidden')
     for key, value in p.items():
         spec = FIELDS[key]
         typ = spec['type']
@@ -65,71 +65,71 @@ def validate_policy(p):
                  'number': type(value) in (int, float), 'integer': type(value) is int,
                  'array': isinstance(value, list)}[typ]
         if not valid:
-            raise ValueError(key + ' 类型错误')
+            raise ValueError(key + ' has an invalid type')
         if typ in ('number', 'integer') and (not math.isfinite(value) or not spec.get('minimum', value) <= value <= spec.get('maximum', value)):
-            raise ValueError(key + ' 超出允许范围')
+            raise ValueError(key + ' is outside the allowed range')
         if typ == 'array' and (len(value) > 1000 or not all(isinstance(x, str) for x in value)):
-            raise ValueError(key + ' 必须为有限字符串数组')
+            raise ValueError(key + ' must be a bounded string array')
         if 'enum' in spec and value not in spec['enum']:
-            raise ValueError(key + ' 取值不支持')
+            raise ValueError(key + ' has an unsupported value')
         if 'pattern' in spec and not re.fullmatch(spec['pattern'], value):
-            raise ValueError(key + ' 格式错误')
+            raise ValueError(key + ' has an invalid format')
         if typ == 'string' and (len(value) > spec.get('maxLength', 4096) or any(c in value for c in '\n\r\0')):
-            raise ValueError(key + ' 太长或含控制字符')
+            raise ValueError(key + ' is too long or contains control characters')
     actions = {'package_cache': {'uv', 'pip', 'npm'}, 'legacy_gc': {'crypto-maintenance', 'crypto-coop'},
                'system': {'journal', 'syslog', 'snap', 'apt'}}
     if p['kind'] in actions and p.get('action') not in actions[p['kind']]:
-        raise ValueError('不支持的固定动作')
+        raise ValueError('Unsupported fixed action')
     if p.get('calendar') and p['kind'] != 'legacy_gc':
-        raise ValueError('特殊日历只用于迁移的既有任务')
+        raise ValueError('Special calendars are only for existing migrated tasks')
     if p['kind'] in {'directory', 'claude_sessions', 'claude_outputs', 'legacy_gc'}:
         root = Path(p.get('root', '')).expanduser()
         if not root.is_absolute() or root == HOME or root in HOME.parents or not root.is_relative_to(HOME):
-            raise ValueError('需要 HOME 内的精确目录，不允许整个 HOME/系统根')
+            raise ValueError('Requires an exact directory inside HOME, not the entire HOME or filesystem root')
         if root.resolve() != root:
-            raise ValueError('目录含符号链接或越界')
+            raise ValueError('Directory contains symlinks or escapes the boundary')
         if p['kind'] == 'claude_sessions' and root != HOME / '.claude/projects':
-            raise ValueError('会话 adapter 只接受正式 projects 目录')
+            raise ValueError('Session adapter accepts only the canonical projects directory')
         if p['kind'] == 'claude_outputs' and root != HOME / '.claude/AgentOS/tmp':
-            raise ValueError('输出 adapter 只接受正式临时目录')
+            raise ValueError('Output adapter accepts only the canonical temporary directory')
         if p['kind'] == 'directory':
             protected = {'.ssh', '.gnupg', '.git', '.venv', 'venv', 'secret', 'secrets', 'memory',
                          'LocalHistory', 'scratch', 'scratches', '.claude', 'backup', 'backups', 'Archive', 'archive'}
             if protected.intersection(root.parts):
-                raise ValueError('受保护的身份/业务/环境目录不能使用通用清理')
+                raise ValueError('Protected identity, business, and environment directories cannot use generic cleanup')
             if root.name in {'PycharmProjects', 'toolbox', '.config', '.local', '.cache', 'Documents', '下载', '图片'}:
-                raise ValueError('范围过大，请选择具体日志/缓存子目录')
+                raise ValueError('Scope is too broad; choose a specific log/cache subdirectory')
             if any((root / marker).exists() for marker in ('.git', 'pyproject.toml', 'package.json', 'CLAUDE.md')):
-                raise ValueError('项目根不能作为普通缓存清理')
+                raise ValueError('Project roots cannot be cleaned as ordinary caches')
         if p['kind'] == 'legacy_gc' and not (root / 'tools/scripts/project_cleanup.py').is_file():
-            raise ValueError('领域 GC 的原入口不存在')
+            raise ValueError('Original domain-GC entry point does not exist')
         p['root'] = str(root)
     for relative in p.get('layout', []):
         if Path(relative).is_absolute() or '..' in Path(relative).parts:
-            raise ValueError('layout 必须为根内相对路径')
+            raise ValueError('layout must be relative to and within the root')
     return p
 
 
 def validate(data):
     if not isinstance(data, dict) or set(data) - {'version', 'port', 'policies'}:
-        raise ValueError('登记表格式不支持')
+        raise ValueError('Unsupported registry format')
     if type(data.get('version')) is not int or data['version'] != 1 or not isinstance(data.get('policies'), list):
-        raise ValueError('需要 version=1 和 policies 数组')
+        raise ValueError('Requires version=1 and a policies array')
     if type(data.get('port', 8787)) is not int or not 1024 <= data.get('port', 8787) <= 65535:
-        raise ValueError('本机端口无效')
+        raise ValueError('Invalid local port')
     ids = set()
     for p in data['policies']:
         validate_policy(p)
         if p['id'] in ids:
-            raise ValueError('重复策略 id：' + p['id'])
+            raise ValueError('Duplicate policy id: ' + p['id'])
         ids.add(p['id'])
     if len(ids) > 200:
-        raise ValueError('单机策略数超过200，请缩小范围')
+        raise ValueError('More than 200 policies on one machine; reduce scope')
     roots = [(Path(p['root']), p['id']) for p in data['policies'] if p['enabled'] and p['kind'] in {'directory', 'claude_sessions', 'claude_outputs'}]
     for i, (a, aid) in enumerate(roots):
         for b, bid in roots[i + 1:]:
             if a.is_relative_to(b) or b.is_relative_to(a):
-                raise ValueError('启用策略目录重叠：' + aid + '/' + bid)
+                raise ValueError('Enabled policy directories overlap: ' + aid + '/' + bid)
     return data
 
 

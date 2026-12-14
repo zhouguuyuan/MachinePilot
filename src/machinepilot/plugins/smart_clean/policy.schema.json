@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "文件生命周期",
+  "title": "File lifecycle",
   "type": "object",
   "additionalProperties": false,
   "properties": {

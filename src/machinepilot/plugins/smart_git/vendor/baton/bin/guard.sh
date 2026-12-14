@@ -122,7 +122,7 @@ guard_secret_path() {
   ! holds_secret "$res" || deny "secrets are off limits"
 }
 
-# 本机扫描不开放任意宿主读取；对物理路径检查，避免通过符号链接越界。
+# Local scans do not permit arbitrary host reads; check physical paths to prevent symlink escapes.
 local_read_path() {
   [[ "${GIT_STEWARD_LOCAL:-}" == 1 ]] || return 0
   local resolved allowed base

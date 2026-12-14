@@ -45,7 +45,7 @@ print(json.dumps({'ok':True,'result':result}))
                 except psutil.Error:pass
             return found
         children=until(find)
-        # 真实另一个 CLI 进程，不共享 Executor.events。
+        # An actual separate CLI process, without shared Executor.events.
         command=run_process([sys.executable,'-I',str(Path(__file__).resolve().parents[1]/'mach.py'),'--home',str(app.layout.paths.home),'task','cancel',queued['run_id']],timeout=10)
         assert command['returncode']==0,command
         assert json.loads(command['stdout'])['status']=='cancellation_requested'

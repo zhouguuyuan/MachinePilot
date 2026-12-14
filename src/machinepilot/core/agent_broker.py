@@ -1,4 +1,4 @@
-"""宿主启动独立 Harness 沙箱，不要求 worker 内再创建 user namespace。"""
+"""The host starts an isolated Harness sandbox; workers do not need to create another user namespace."""
 import threading
 
 from machinepilot.config import ConfigError
@@ -18,17 +18,17 @@ def broker(resource, runtime, providers, workspace, *, phase, environment, cance
     def dispatch(value):
         nonlocal invoked
         if not resource.permissions.ai or value.get('phase')!=phase or set(value)!={'phase','request'}:
-            raise ConfigError('Runtime 接口拒绝未授权阶段')
+            raise ConfigError('Runtime interface rejects unauthorized phases')
         request=AgentRequest.model_validate(value['request'])
         if request.allowed_tools or request.read_paths:
-            raise ConfigError('CLI Runtime 接口仅接受上下文，不开放宿主文件工具；需要工具请选择 MicroAgent')
+            raise ConfigError('CLI Runtime accepts context only and exposes no host file tools; choose MicroAgent when tools are required')
         if request.allow_content and not resource.permissions.read_content:
-            raise ConfigError('Runtime 请求正文未授权')
+            raise ConfigError('Runtime request body is unauthorized')
         if request.model is not None:
-            raise ConfigError('Runtime 接口不接受临时覆盖已登记模型')
+            raise ConfigError('Runtime interface does not accept temporary overrides of registered models')
         if runtime.get('kind')!='external' or runtime.get('network',False):
-            if not resource.permissions.network:raise ConfigError('Runtime 网络未授权')
-        if invoked:raise ConfigError('一次 worker 最多调用一次上下文型 Runtime，不重放未知结果')
+            if not resource.permissions.network:raise ConfigError('Runtime network access is unauthorized')
+        if invoked:raise ConfigError('A worker may call a context-only Runtime at most once; unknown outcomes are not replayed')
         invoked=True
         request=request.model_copy(update={'timeout_seconds':min(request.timeout_seconds,timeout)})
         from machinepilot.runtime_providers.router import invoke

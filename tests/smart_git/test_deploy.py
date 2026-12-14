@@ -1,4 +1,4 @@
-"""deploy.py 单元测试：基于临时状态目录与 mock gh/执行器验证绑定 merge SHA 的部署适配。"""
+"""Deployment adapter tests bind merge SHA using temporary state and mocked gh/executors."""
 from __future__ import annotations
 
 import importlib.util
@@ -17,7 +17,7 @@ DEPLOY_PATH = ROOT / "integration" / "deploy.py"
 def _load_deploy_module():
     spec = importlib.util.spec_from_file_location("deploy_under_test", DEPLOY_PATH)
     if spec is None or spec.loader is None:
-        raise RuntimeError(f"无法加载模块: {DEPLOY_PATH}")
+        raise RuntimeError(f"Cannot load module: {DEPLOY_PATH}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -46,7 +46,7 @@ class DeployTests(unittest.TestCase):
             calls.append(argv)
             return {"returncode": 0, "stdout": b"{}", "stderr": b"", "timed_out": False, "truncated": False}
 
-        # 未配置部署时返回 not_configured，不执行外部命令
+        # Without deployment configuration, return not_configured and execute no external commands
         res = deploy.reconcile("owner/repo", SHA_OK, None, self.state_dir, runner=fake_runner)
         self.assertEqual(res["status"], "not_configured")
         self.assertEqual(calls, [])
@@ -55,17 +55,17 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(res_empty["status"], "not_configured")
         self.assertEqual(calls, [])
 
-        # 明确 none -> none（不视为 healthy）
+        # Explicit none remains none, never healthy
         res_none = deploy.reconcile("owner/repo", SHA_OK, {"type": "none"}, self.state_dir, runner=fake_runner)
         self.assertEqual(res_none["status"], "none")
         self.assertEqual(calls, [])
 
-        # crypto 等人工门禁 -> blocked
+        # Manual gates such as crypto remain blocked
         res_gate = deploy.reconcile("owner/repo", SHA_OK, {"type": "command", "manual_gate": True}, self.state_dir, runner=fake_runner)
         self.assertEqual(res_gate["status"], "blocked")
         self.assertEqual(calls, [])
 
-        # command 未明确 approved=True -> blocked
+        # Command without explicit approved=True remains blocked
         res_unapproved = deploy.reconcile(
             "owner/repo",
             SHA_OK,
@@ -76,7 +76,7 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(res_unapproved["status"], "blocked")
         self.assertEqual(calls, [])
 
-        # 缺少 target / argv / health_argv -> not_configured
+        # Missing target, argv, or health_argv returns not_configured
         res_incomplete = deploy.reconcile(
             "owner/repo",
             SHA_OK,
@@ -87,7 +87,7 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(res_incomplete["status"], "not_configured")
         self.assertEqual(calls, [])
 
-        # 禁止 shell 可执行入口
+        # Shell executable entry points are forbidden
         res_shell = deploy.reconcile(
             "owner/repo",
             SHA_OK,
@@ -128,7 +128,7 @@ class DeployTests(unittest.TestCase):
             elif "/actions/workflows/deploy.yml/runs" in endpoint:
                 payload = {"workflow_runs": [{"id": 77, "head_sha": SHA_OK, "status": "completed", "conclusion": "success"}]}
             else:
-                raise AssertionError(f"未预期 gh endpoint: {endpoint}")
+                raise AssertionError(f"Unexpected gh endpoint: {endpoint}")
             return {"returncode": 0, "stdout": json.dumps(payload).encode(), "stderr": b"", "timed_out": False, "truncated": False}
 
         policy = {"type": "github", "workflow": "deploy.yml", "environment": "production"}
@@ -143,7 +143,7 @@ class DeployTests(unittest.TestCase):
             self.assertEqual(unknown["reason"], "deployment_workflow_link_unverified")
 
     def test_github_stale_sha_and_workflow_success_without_deployment_are_not_healthy(self):
-        # 1) 返回了旧 SHA 的 deployment，必须不接受
+        # 1) Reject deployments reporting an old SHA
         def fake_gh_stale(argv, **kwargs):
             endpoint = argv[2]
             if "/deployments?" in endpoint:
@@ -159,7 +159,7 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(res_stale["status"], "failed")
         self.assertEqual(res_stale["reason"], "stale_deployment")
 
-        # 2) 同 SHA workflow 成功，但无真实 deployment status success -> 不能算 healthy
+        # 2) Same-SHA workflow success without actual deployment-status success is not healthy
         def fake_gh_workflow_only(argv, **kwargs):
             endpoint = argv[2]
             if "/deployments?" in endpoint:
@@ -208,7 +208,7 @@ class DeployTests(unittest.TestCase):
                 return {"returncode": 0, "stdout": b"deployed\n", "stderr": b"", "timed_out": False, "truncated": False}
             if argv[0] == "/usr/local/bin/check-health":
                 return {"returncode": 0, "stdout": json.dumps({"sha": SHA_OK, "healthy": True}).encode(), "stderr": b"", "timed_out": False, "truncated": False}
-            raise AssertionError(f"未知命令: {argv}")
+            raise AssertionError(f"Unknown command: {argv}")
 
         policy = {
             "type": "command",

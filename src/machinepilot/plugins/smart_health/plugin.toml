@@ -1,10 +1,10 @@
 [plugin]
 id = "smart-health"
-name = "计算机健康"
+name = "Computer health"
 version = "0.3.0"
 api_version = 1
 entrypoint = "plugin.py"
-description = "系统指标、持续异常检测与按需解释"
+description = "System metrics, sustained anomaly detection, and on-demand explanation"
 resource_types = ["computer"]
 permissions = ["ai"]
 dependencies = []

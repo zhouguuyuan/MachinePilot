@@ -1,4 +1,4 @@
-"""插件路径和命令的唯一生产者；源码树与 wheel 安装使用同一契约。"""
+"""Sole producer of plugin paths and commands; source and wheel installations share one contract."""
 import os
 import sys
 from dataclasses import dataclass

@@ -1,4 +1,4 @@
-"""local 严格合并门禁与零署名策略测试。"""
+"""Tests for strict local merge gates and no added attribution."""
 
 from __future__ import annotations
 
@@ -18,14 +18,14 @@ BATON_PKG = ROOT / "vendor" / "baton" / "baton"
 
 
 def _ensure_baton_loaded():
-    """显式加载 vendor/baton/baton 包，不把下载根目录加入 sys.path。"""
+    """Load vendor/baton/baton explicitly, never adding the download root to sys.path."""
     if "baton" in sys.modules:
         return sys.modules["baton"]
     spec = importlib.util.spec_from_file_location(
         "baton", BATON_PKG / "__init__.py", submodule_search_locations=[str(BATON_PKG)]
     )
     if spec is None or spec.loader is None:
-        raise RuntimeError(f"无法加载 baton 包: {BATON_PKG}")
+        raise RuntimeError(f"Cannot load baton package: {BATON_PKG}")
     module = importlib.util.module_from_spec(spec)
     sys.modules["baton"] = module
     spec.loader.exec_module(module)
@@ -69,7 +69,7 @@ def _make_hooks():
 
 
 class LocalStrictGateTests(unittest.TestCase):
-    """验证 GIT_STEWARD_LOCAL=1 下 pr.gate 与 Merger.queue_plan 禁用 ADR0031 绕过。"""
+    """Verify pr.gate and Merger.queue_plan disable ADR0031 bypass under GIT_STEWARD_LOCAL=1."""
 
     def test_pr_gate_rejects_queueable_and_carried_in_local_mode(self) -> None:
         body = "Summary\n\n## Checks to verify\n- check one\n"
@@ -113,7 +113,7 @@ class LocalStrictGateTests(unittest.TestCase):
 
 
 class LocalStrictMergeTests(unittest.TestCase):
-    """验证 GIT_STEWARD_LOCAL=1 下 statusCheckRollup、--match-head-commit、recheck 与 auto_merge=False。"""
+    """Verify statusCheckRollup, --match-head-commit, recheck, and auto_merge=False under GIT_STEWARD_LOCAL=1."""
 
     def test_blocks_merge_when_rollup_missing_pending_or_failed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -214,7 +214,7 @@ class LocalStrictMergeTests(unittest.TestCase):
                     merger.merge_or_handoff(wt, screenshot=None)
                     mock_handoff.assert_called_once()
                     self.assertEqual(mock_handoff.call_args[0][0], "manual_checks")
-                    # gh 只应被调用过 update-branch，绝不能调用 pr merge
+                    # gh may call only update-branch, never pr merge
                     for call_args in mock_gh.call_args_list:
                         self.assertNotEqual(call_args[0][:2], ("pr", "merge"))
 
